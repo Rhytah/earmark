@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(25);
+select plan(27);
 
 -- Two users
 insert into auth.users (id, email, aud, role)
@@ -128,6 +128,26 @@ select is(
   (select string_agg(name || ':' || reason, ', ' order by name) from public.find_orphaned_storage_files()),
   '11111111-1111-1111-1111-111111111111/stray.jpg:unreferenced, 33333333-3333-3333-3333-333333333333/gone.pdf:owner_deleted',
   'orphan finder flags only unreferenced old files and deleted-owner files');
+
+-- ── Account deletion removes every row the user owns ──────────────────────
+select is(
+  (select count(*)::int from pg_constraint c
+   where c.contype = 'f' and c.confrelid = 'auth.users'::regclass and c.confdeltype <> 'c'),
+  0, 'every foreign key to auth.users cascades on delete');
+
+delete from auth.users where id = '11111111-1111-1111-1111-111111111111';
+select is(
+  (select count(*)::int from (
+     select user_id from public.expenses union all
+     select user_id from public.gym_sessions union all
+     select user_id from public.investment_transactions union all
+     select user_id from public.insurance_policies union all
+     select user_id from public.insurance_bonuses union all
+     select user_id from public.insurance_documents union all
+     select user_id from public.income_entries union all
+     select user_id from public.ai_usage
+   ) t where user_id = '11111111-1111-1111-1111-111111111111'),
+  0, 'deleting the account removes all of the user''s rows');
 
 select * from finish();
 rollback;

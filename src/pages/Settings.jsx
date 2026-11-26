@@ -12,6 +12,7 @@ import {
   slugifyTrackerId,
 } from '../lib/trackers'
 import { Btn, Card, SectionTitle, Spinner } from '../components/UI'
+import DeleteAccountCard from '../components/DeleteAccountCard'
 import { createExtraIncomeRow, incomeSummary } from '../lib/income'
 import {
   DAY_LABELS,
@@ -819,6 +820,8 @@ export default function Settings() {
           Load generic defaults (form only)
         </Btn>
       </div>
+
+      <DeleteAccountCard />
     </div>
   )
 }
