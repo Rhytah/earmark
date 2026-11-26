@@ -28,7 +28,7 @@ function parseJsonFromText(text: string) {
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
-  const authFailure = await requireUser(req, corsHeaders)
+  const authFailure = await requireUser(req, corsHeaders, { aiQuota: true })
   if (authFailure) return authFailure
 
   try {

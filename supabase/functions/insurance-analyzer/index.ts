@@ -40,7 +40,7 @@ function mediaBlock(file: { name?: string; mimeType?: string; contentBase64: str
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
-  const authFailure = await requireUser(req, corsHeaders)
+  const authFailure = await requireUser(req, corsHeaders, { aiQuota: true })
   if (authFailure) return authFailure
   try {
     const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')

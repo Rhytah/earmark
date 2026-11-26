@@ -16,7 +16,7 @@ import {
   parseInvestmentStatementFile,
   parseInvestmentStatementInput,
 } from '../lib/investmentStatements'
-import { analyzeInsuranceDocuments, savePolicyAnalysis, uploadInsuranceDocs } from '../lib/insuranceService'
+import { analyzeInsuranceDocuments, removeInsuranceDocs, savePolicyAnalyses, uploadInsuranceDocs } from '../lib/insuranceService'
 import {
   formatActivityDate,
   identifyInvestmentProvider,
@@ -322,14 +322,14 @@ function InsuranceAnalyzerModal({ onClose, onSaved }) {
     if (!result?.policies?.length) return
     setBusy(true)
     setError('')
+    let uploaded = []
     try {
-      const uploaded = await uploadInsuranceDocs(files)
-      for (const policy of result.policies) {
-        await savePolicyAnalysis(policy, uploaded)
-      }
+      uploaded = await uploadInsuranceDocs(files)
+      await savePolicyAnalyses(result.policies, uploaded)
       onSaved()
       onClose()
     } catch (e) {
+      await removeInsuranceDocs(uploaded)
       setError(e?.message || 'Could not save policies')
     } finally {
       setBusy(false)

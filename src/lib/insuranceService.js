@@ -12,7 +12,10 @@ export async function uploadInsuranceDocs(files) {
   for (const file of files) {
     const path = `${user.id}/${Date.now()}_${file.name}`
     const { error } = await supabase.storage.from('insurance-docs').upload(path, file)
-    if (error) throw error
+    if (error) {
+      await removeInsuranceDocs(uploaded)
+      throw error
+    }
     uploaded.push({ path, name: file.name })
   }
   return uploaded
@@ -70,49 +73,42 @@ export async function analyzeInsuranceDocuments(files) {
   return data
 }
 
-export async function savePolicyAnalysis(policy, uploadedFiles = []) {
+function policyToRow(policy) {
   const { bonuses = [], ...p } = policy
-  const { data: saved, error: pErr } = await supabase
-    .from('insurance_policies')
-    .insert({
-      insurer: p.insurer || null,
-      policy_number: p.policyNumber || null,
-      policy_type: p.policyType || null,
-      sum_assured: Number(p.sumAssured || 0),
-      currency: p.currency || 'UGX',
-      start_date: p.startDate || null,
-      maturity_date: p.maturityDate || null,
-      premium: p.premium != null ? Number(p.premium) : null,
-      premium_frequency: p.premiumFrequency || null,
-      status: p.status || 'active',
-      source: 'ai',
-    })
-    .select('*')
-    .single()
-  if (pErr) throw pErr
-
-  if (bonuses.length) {
-    const { error: bErr } = await supabase.from('insurance_bonuses').insert(
-      bonuses.map((b) => ({
-        policy_id: saved.id,
-        bonus_type: b.type || 'bonus',
-        amount: Number(b.amount || 0),
-        bonus_year: b.year ? String(b.year) : null,
-      })),
-    )
-    if (bErr) throw bErr
+  return {
+    insurer: p.insurer || null,
+    policy_number: p.policyNumber || null,
+    policy_type: p.policyType || null,
+    sum_assured: Number(p.sumAssured || 0),
+    currency: p.currency || 'UGX',
+    start_date: p.startDate || null,
+    maturity_date: p.maturityDate || null,
+    premium: p.premium != null ? Number(p.premium) : null,
+    premium_frequency: p.premiumFrequency || null,
+    status: p.status || 'active',
+    source: 'ai',
+    bonuses: bonuses.map((b) => ({
+      bonus_type: b.type || 'bonus',
+      amount: Number(b.amount || 0),
+      bonus_year: b.year ? String(b.year) : null,
+    })),
   }
+}
 
-  if (uploadedFiles.length) {
-    const { error: dErr } = await supabase.from('insurance_documents').insert(
-      uploadedFiles.map((f) => ({
-        policy_id: saved.id,
-        file_path: f.path,
-        file_name: f.name,
-      })),
-    )
-    if (dErr) throw dErr
-  }
+/** Saves all policies, their bonuses and document links in one transaction. */
+export async function savePolicyAnalyses(policies, uploadedFiles = []) {
+  const { data, error } = await supabase.rpc('save_insurance_policies', {
+    p_policies: policies.map(policyToRow),
+    p_documents: uploadedFiles.map((f) => ({ file_path: f.path, file_name: f.name })),
+  })
+  if (error) throw error
+  return data
+}
 
-  return saved
+/** Best-effort cleanup of uploaded files when saving the policies failed. */
+export async function removeInsuranceDocs(uploadedFiles = []) {
+  const paths = uploadedFiles.map((f) => f.path).filter(Boolean)
+  if (!paths.length) return
+  const { error } = await supabase.storage.from('insurance-docs').remove(paths)
+  if (error) console.error('[supabase insurance doc cleanup]', error.message, error)
 }
