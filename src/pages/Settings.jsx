@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, RotateCcw, RefreshCw } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
@@ -38,6 +38,21 @@ export default function Settings() {
   const { settings, loading, saveSettings, reload } = useAppSettings()
   const [draft, setDraft] = useState(() => cloneSettings(settings))
   const [saving, setSaving] = useState(false)
+  const dirty = useMemo(
+    () => JSON.stringify(draft) !== JSON.stringify(cloneSettings(settings)),
+    [draft, settings],
+  )
+
+  // Warn before closing the tab with unsaved edits.
+  useEffect(() => {
+    if (!dirty) return undefined
+    const onBeforeUnload = (e) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty])
   const [syncing, setSyncing] = useState(false)
   const [message, setMessage] = useState('')
   const [notifPermission, setNotifPermission] = useState(() => notificationPermission())
@@ -803,22 +818,29 @@ export default function Settings() {
         </div>
       </Card>
 
-      {message && (
-        <p style={{ fontSize: 14, color: message.includes('success') ? 'var(--green)' : 'var(--red)', marginBottom: 12 }}>
-          {message}
-        </p>
-      )}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        <Btn onClick={() => void handleSave()} disabled={saving}>
-          {saving ? 'Saving…' : 'Save settings'}
-        </Btn>
-        <Btn variant="ghost" onClick={resetDraft} disabled={saving}>
-          Discard edits
-        </Btn>
-        <Btn variant="ghost" onClick={resetToFactory} disabled={saving}>
-          Load generic defaults (form only)
-        </Btn>
+      <div className={dirty ? 'settings-savebar settings-savebar-dirty' : 'settings-savebar'}>
+        <div className="settings-savebar-status" role="status">
+          {message ? (
+            <span style={{ color: message.includes('success') ? 'var(--green)' : message.startsWith('Form reset') ? 'var(--amber)' : 'var(--red)' }}>
+              {message}
+            </span>
+          ) : dirty ? (
+            <span>You have unsaved changes</span>
+          ) : (
+            <span style={{ color: 'var(--muted)' }}>All changes saved</span>
+          )}
+        </div>
+        <div className="settings-savebar-actions">
+          <Btn variant="ghost" size="sm" onClick={resetToFactory} disabled={saving}>
+            Load defaults
+          </Btn>
+          <Btn variant="ghost" size="sm" onClick={resetDraft} disabled={saving || !dirty}>
+            Discard
+          </Btn>
+          <Btn size="sm" onClick={() => void handleSave()} disabled={saving || !dirty}>
+            {saving ? 'Saving…' : 'Save settings'}
+          </Btn>
+        </div>
       </div>
 
       <DeleteAccountCard />

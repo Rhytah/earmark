@@ -112,7 +112,7 @@ export function buildSpendingGamification(profile) {
 
   if (tips[0]) {
     quests.push({
-      text: tips[0].text.replace(/^Trim /, 'Quest: Trim ').replace(/^Rename /, 'Quest: Fix '),
+      text: tips[0].text.replace(/^Trim /, 'Quest: Trim ').replace(/^Add /, 'Quest: Add '),
       reward: '+40 XP',
       done: false,
     })
@@ -234,7 +234,7 @@ function buildActionTips({ categoryMeta, byCategory, monthCount, budgetAdherence
   if (unmappedCategories.length) {
     tips.push({
       type: 'fix',
-      text: `Rename ${unmappedCategories.slice(0, 2).join(', ')}${unmappedCategories.length > 2 ? '…' : ''} in your sheet to match Settings budget names.`,
+      text: `Add ${unmappedCategories.slice(0, 2).join(', ')}${unmappedCategories.length > 2 ? '…' : ''} to Settings → Budget, or recategorise those expenses, so they count toward a budget line.`,
     })
   }
 

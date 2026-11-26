@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
+import { useAuth } from '../context/useAuth'
+import { displayNameOf } from '../lib/userDisplay'
 import { ChevronRight } from 'lucide-react'
-import { useAppSettings } from '../context/useAppSettings'
 import { Card } from './UI'
 
 function ProgressRing({ value, label }) {
@@ -54,8 +55,9 @@ const ARCHETYPE_BUDDY = {
 }
 
 export default function SpendingProfileGame({ profile, game, compact = false, fullPage = false }) {
-  const { settings } = useAppSettings()
-  const displayName = settings.app_title?.trim() || 'You'
+  const { user } = useAuth()
+  // The user's own name (Profile → edit name), falling back to the start of their email.
+  const displayName = displayNameOf(user) || String(user?.email || '').split('@')[0] || 'You'
 
   if (!game) return null
 
@@ -138,9 +140,13 @@ export default function SpendingProfileGame({ profile, game, compact = false, fu
       </div>
 
       <div className="profile-game-intro">
-        <p className="profile-game-subtitle">{game.levelTitle}</p>
-        <h2 className="profile-game-name">{displayName}</h2>
-        <p className="profile-game-tagline">{game.archetypeLabel}</p>
+        {/* On the Profile page the account card above already shows the name,
+            so lead with the spending personality instead. */}
+        <p className="profile-game-subtitle">
+          {fullPage ? `Your spending personality · ${game.levelTitle}` : game.levelTitle}
+        </p>
+        <h2 className="profile-game-name">{fullPage ? game.archetypeLabel || displayName : displayName}</h2>
+        {!fullPage && <p className="profile-game-tagline">{game.archetypeLabel}</p>}
       </div>
 
       <div className="profile-game-inner">

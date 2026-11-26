@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Download, ExternalLink, RefreshCw } from 'lucide-react'
+import { ChevronDown, Download, ExternalLink, FileSpreadsheet, RefreshCw } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
 import { syncExpensesFromSheet } from '../lib/googleSheetSync'
 import { downloadExpenseSheetTemplate, buildExpenseSheetTemplateCsv } from '../lib/sheetTemplate'
-import { Btn, Card, SectionTitle } from './UI'
+import { Btn, Card } from './UI'
 
 const INTERVALS = [
   { value: 30, label: 'Every 30 seconds' },
@@ -33,6 +33,8 @@ export default function ExpenseSheetSync() {
   })
   const [syncing, setSyncing] = useState(false)
   const [saving, setSaving] = useState(false)
+  // Collapsed by default for people who haven't connected a sheet; it's an optional feature.
+  const [expanded, setExpanded] = useState(() => Boolean(settings.sheet_sync_url?.trim()))
   const [message, setMessage] = useState('')
 
   useEffect(() => {
@@ -99,13 +101,27 @@ export default function ExpenseSheetSync() {
   })
 
   return (
-    <Card style={{ marginBottom: '1.25rem' }}>
-      <SectionTitle>Google Sheet</SectionTitle>
+    <Card style={{ marginBottom: '1.25rem' }} className="sheet-sync-card">
+      <button
+        type="button"
+        className="sheet-sync-toggle"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+      >
+        <FileSpreadsheet size={16} />
+        <span className="sheet-sync-toggle-title">Google Sheet sync</span>
+        <span className="sheet-sync-toggle-status">
+          {settings.sheet_sync_enabled ? `Live · last sync ${lastSync}` : settings.sheet_sync_url ? 'Connected · not live' : 'Optional · import expenses from a sheet'}
+        </span>
+        <ChevronDown size={16} className={expanded ? 'sheet-sync-chevron open' : 'sheet-sync-chevron'} />
+      </button>
+      {expanded && (
+      <div style={{ marginTop: 14 }}>
       <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
         Use a <strong>dedicated tab</strong> with one flat expense table (no side summaries). Share the sheet as{' '}
         <strong>Anyone with the link can view</strong>, then paste the tab URL including <code>#gid=…</code> if needed.
       </p>
-      <details open style={{ marginBottom: 12, fontSize: 12, color: 'var(--muted)' }}>
+      <details open={!settings.sheet_sync_url} style={{ marginBottom: 12, fontSize: 12, color: 'var(--muted)' }}>
         <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--text)' }}>Recommended template</summary>
         <p style={{ marginTop: 8, lineHeight: 1.5 }}>
           Row 1 = headers exactly as below. <strong>category</strong> must match your Settings budget names. Dates:
@@ -193,6 +209,8 @@ export default function ExpenseSheetSync() {
           )}
         </div>
       </div>
+      </div>
+      )}
     </Card>
   )
 }

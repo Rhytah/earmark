@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import { Camera, PieChart, Plus, Wallet } from 'lucide-react'
@@ -36,8 +36,23 @@ const CustomTooltip = ({ active, payload, label }) => {
   )
 }
 
+/** Neutral bar colour for budget targets — readable in light and dark themes. */
+const BUDGET_BAR = '#94a3b866'
+
+function useIsNarrow(query = '(max-width: 640px)') {
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const onChange = (e) => setNarrow(e.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [query])
+  return narrow
+}
+
 export default function Dashboard() {
   const { settings } = useAppSettings()
+  const isNarrow = useIsNarrow()
   const { budget } = settings
   const [month, setMonth] = useState(getCurrentMonth())
   const { entries: incomeEntries } = useIncome(month)
@@ -91,18 +106,26 @@ export default function Dashboard() {
     })
     offBudget.categories = [...offBudgetCats].sort((a, b) => a.localeCompare(b))
 
-    const byCategory = budget.map((b) => ({
-      ...b,
-      actual: spendMap[b.category] || 0,
-      variance: b.amount - (spendMap[b.category] || 0),
-      pct: Math.min(100, Math.round(((spendMap[b.category] || 0) / b.amount) * 100)),
-    }))
+    // The investments budget line also counts money put in on the Investments page,
+    // so it agrees with "Invested" in the summary above.
+    const investmentsCategory = settings.investments_category
+    const byCategory = budget.map((b) => {
+      const fromInvestments = b.category === investmentsCategory ? investedOutflow : 0
+      const actual = (spendMap[b.category] || 0) + fromInvestments
+      return {
+        ...b,
+        actual,
+        fromInvestments,
+        variance: b.amount - actual,
+        pct: b.amount > 0 ? Math.round((actual / b.amount) * 100) : 0,
+      }
+    })
 
     if (otherSpend > 0) {
       byCategory.push({
         category: 'Other (not in budget)',
         amount: 0,
-        type: 'variable',
+        type: 'unbudgeted',
         color: 'var(--muted)',
         actual: otherSpend,
         variance: -otherSpend,
@@ -111,14 +134,14 @@ export default function Dashboard() {
     }
 
     const chartData = byCategory.map((b) => ({
-      name: b.category.split(' ')[0],
+      name: b.category === 'Other (not in budget)' ? 'Other' : b.category.replace(/ & .*/, ''),
       Budget: b.amount,
       Actual: b.actual,
       color: b.color,
     }))
 
     return { totalSpend, remaining, byCategory, chartData, otherSpend, offBudget }
-  }, [expenses, monthlyIncome, budget, transactions])
+  }, [expenses, monthlyIncome, budget, transactions, settings.investments_category])
 
   const typeColor = { fixed: 'var(--teal)', variable: 'var(--amber)', savings: 'var(--green)' }
   const investedThisMonth = transactions
@@ -159,7 +182,7 @@ export default function Dashboard() {
             </div>
             <div className="dashboard-hero-meta">
               {remaining < 0
-                ? `Over budget by UGX ${fmt(Math.abs(remaining))}`
+                ? `Spent UGX ${fmt(Math.abs(remaining))} more than your income`
                 : `${monthlyIncome > 0 ? Math.round((incomeUsed / monthlyIncome) * 100) : 0}% of income used`}
             </div>
           </div>
@@ -184,7 +207,7 @@ export default function Dashboard() {
         <ProgressBar value={incomeUsed} max={monthlyIncome || 1} color="var(--accent)" height={8} />
         <div className="dashboard-hero-foot">
           <span>UGX {fmt(incomeUsed)} used</span>
-          <span>UGX {fmt(monthlyIncome)} budget</span>
+          <span>of UGX {fmt(monthlyIncome)} income</span>
         </div>
       </Card>
 
@@ -314,23 +337,41 @@ export default function Dashboard() {
 
       {/* Chart */}
       <Card style={{ marginBottom: '1.5rem' }}>
-        <SectionTitle>Budget vs actual by category</SectionTitle>
+        <SectionTitle style={{ marginBottom: 4 }}>Budget vs actual by category</SectionTitle>
+        <p className="chart-caption">
+          <span className="chart-swatch" style={{ background: BUDGET_BAR }} /> Budget
+          <span className="chart-swatch chart-swatch-actual" /> Actual (category colour)
+        </p>
         {loading ? (
           <Spinner />
         ) : (
-          <div className="chart-wrap">
+          <div className="chart-wrap" style={isNarrow ? { height: Math.max(260, chartData.length * 44) } : undefined}>
             <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={chartData} barCategoryGap="25%">
-              <XAxis dataKey="name" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={v => `${Math.round(v/1000)}k`} />
-              <Tooltip content={<CustomTooltip />} />
-              <Bar dataKey="Budget" fill="#ffffff18" radius={[4,4,0,0]} />
-              <Bar dataKey="Actual" radius={[4,4,0,0]}>
-                {chartData.map((entry, i) => (
-                  <Cell key={i} fill={entry.color} />
-                ))}
-              </Bar>
-            </BarChart>
+              {isNarrow ? (
+                <BarChart data={chartData} layout="vertical" barCategoryGap="22%" margin={{ left: 0, right: 8 }}>
+                  <XAxis type="number" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
+                  <YAxis type="category" dataKey="name" width={92} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[0, 4, 4, 0]} />
+                  <Bar dataKey="Actual" fill="var(--accent)" radius={[0, 4, 4, 0]}>
+                    {chartData.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              ) : (
+                <BarChart data={chartData} barCategoryGap="22%">
+                  <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
+                  <Tooltip content={<CustomTooltip />} />
+                  <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="Actual" fill="var(--accent)" radius={[4, 4, 0, 0]}>
+                    {chartData.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              )}
             </ResponsiveContainer>
           </div>
         )}
@@ -341,24 +382,40 @@ export default function Dashboard() {
         <SectionTitle>Category breakdown</SectionTitle>
         {loading ? <Spinner /> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {byCategory.map(cat => (
-              <div key={cat.category}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <div style={{ width: 8, height: 8, borderRadius: 2, background: cat.color }} />
-                    <span style={{ fontSize: 13, fontWeight: 500 }}>{cat.category}</span>
-                    <Badge color={typeColor[cat.type]}>{cat.type}</Badge>
+            {byCategory.map((cat) => {
+              const unbudgeted = cat.type === 'unbudgeted'
+              const over = !unbudgeted && cat.actual > cat.amount
+              return (
+                <div key={cat.category}>
+                  <div className="breakdown-row-head">
+                    <div className="breakdown-row-name">
+                      <span className="breakdown-row-dot" style={{ background: cat.color }} />
+                      <span>{cat.category}</span>
+                      <Badge color={unbudgeted ? 'var(--amber)' : typeColor[cat.type]}>
+                        {unbudgeted ? 'not budgeted' : cat.type}
+                      </Badge>
+                    </div>
+                    <div className="breakdown-row-amount">
+                      <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{fmt(cat.actual)}</strong>
+                      {!unbudgeted && <span> / {fmt(cat.amount)}</span>}
+                      {!unbudgeted && (
+                        <span className="breakdown-row-pct" style={{ color: over ? 'var(--red)' : 'var(--muted)' }}>
+                          {cat.pct}%
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span style={{ fontWeight: 600, fontSize: 13, color: cat.actual > cat.amount ? 'var(--red)' : 'var(--text)' }}>
-                      {fmt(cat.actual)}
-                    </span>
-                    <span style={{ color: 'var(--muted)', fontSize: 12 }}> / {fmt(cat.amount)}</span>
-                  </div>
+                  <ProgressBar
+                    value={unbudgeted ? 1 : cat.actual}
+                    max={unbudgeted ? 1 : cat.amount}
+                    color={unbudgeted ? 'var(--amber)' : over ? 'var(--red)' : cat.color}
+                  />
+                  {cat.fromInvestments > 0 && (
+                    <div className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</div>
+                  )}
                 </div>
-                <ProgressBar value={cat.actual} max={cat.amount} color={cat.color} showPct />
-              </div>
-            ))}
+              )
+            })}
           </div>
         )}
       </Card>

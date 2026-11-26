@@ -412,6 +412,8 @@ export default function Expenses() {
   const [showScan, setShowScan] = useState(false)
   const [showCsv, setShowCsv] = useState(false)
   const [deleting, setDeleting] = useState(null)
+  const [search, setSearch] = useState('')
+  const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
     if (searchParams.get('scan') === '1') {
@@ -420,7 +422,17 @@ export default function Expenses() {
     }
   }, [searchParams, setSearchParams])
 
-  const grouped = expenses.reduce((acc, e) => {
+  const needle = search.trim().toLowerCase()
+  const visible = expenses.filter((e) => {
+    if (categoryFilter && e.category !== categoryFilter) return false
+    if (!needle) return true
+    return [e.description, e.category, e.payment_method]
+      .some((v) => String(v || '').toLowerCase().includes(needle))
+  })
+  const filtering = Boolean(needle || categoryFilter)
+  const usedCategories = [...new Set(expenses.map((e) => e.category))].sort((a, b) => a.localeCompare(b))
+
+  const grouped = visible.reduce((acc, e) => {
     const d = e.date
     if (!acc[d]) acc[d] = []
     acc[d].push(e)
@@ -430,6 +442,8 @@ export default function Expenses() {
   const total = expenses.reduce((s, e) => s + e.amount, 0)
 
   const handleDelete = async (expense) => {
+    const label = expense.description || expense.category
+    if (!window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})?${expense.receipt_path ? ' Its receipt will be deleted too.' : ''}`)) return
     setDeleting(expense.id)
     if (expense.receipt_path) {
       try {
@@ -500,8 +514,35 @@ export default function Expenses() {
         />
       )}
 
+      {!loading && expenses.length > 0 && (
+        <>
+          <div className="expense-filters">
+            <input
+              type="search"
+              placeholder="Search expenses"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search expenses"
+            />
+            <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} aria-label="Filter by category">
+              <option value="">All categories</option>
+              {usedCategories.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+          {filtering && (
+            <p className="expense-filter-summary">
+              {visible.length} of {expenses.length} expenses · UGX {fmt(visible.reduce((s, e) => s + e.amount, 0))}
+            </p>
+          )}
+        </>
+      )}
+
       {loading ? <Spinner /> : expenses.length === 0 ? (
-        <EmptyState icon="🧾" message="No expenses logged yet. Tap Add to get started." />
+        <EmptyState icon="🧾" message="No expenses this month. Tap Add, Scan or CSV to get started." />
+      ) : visible.length === 0 ? (
+        <EmptyState icon="🔍" message="No expenses match your search." />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {Object.entries(grouped).sort(([a],[b]) => b.localeCompare(a)).map(([date, items]) => (

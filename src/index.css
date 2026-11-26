@@ -142,7 +142,7 @@ body {
   font-size: clamp(0.8125rem, 2.5vw, 0.9375rem);
   color: var(--muted);
   margin-top: 0.35rem;
-  max-width: 36ch;
+  max-width: 60ch;
 }
 
 /* Metric grid: comfortable min cell width, stacks nicely */
@@ -496,15 +496,21 @@ body {
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-right: 1px solid var(--border);
-    box-shadow: 4px 0 32px rgba(0, 0, 0, 0.2);
+    /* Shadow only while open; when closed it would bleed onto the page edge. */
+    box-shadow: none;
+    visibility: hidden;
     transform: translateX(-100%);
-    transition: transform 0.22s var(--ease);
+    /* Hide only after the slide-out finishes. */
+    transition: transform 0.22s var(--ease), visibility 0s linear 0.22s;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
 
   .nav-mobile-drawer-open {
     transform: translateX(0);
+    visibility: visible;
+    box-shadow: 4px 0 32px rgba(0, 0, 0, 0.2);
+    transition: transform 0.22s var(--ease), visibility 0s;
   }
 
   .nav-mobile-drawer .nav-brand {
@@ -1580,7 +1586,8 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 0.875rem;
-  flex: 1;
+  /* Wrap the button below on narrow screens instead of squeezing the text. */
+  flex: 1 1 260px;
   min-width: 0;
 }
 
@@ -2224,6 +2231,18 @@ input, select, textarea {
   transition: border-color 0.15s var(--ease), box-shadow 0.2s var(--ease);
 }
 
+/* Checkboxes and radios keep their natural size and sit next to their label. */
+input[type='checkbox'],
+input[type='radio'] {
+  width: 1.05rem;
+  height: 1.05rem;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 input:hover, select:hover, textarea:hover {
   border-color: rgba(255, 255, 255, 0.18);
 }
@@ -2509,4 +2528,155 @@ select option { background: var(--surface-solid); }
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Expenses: collapsible Google Sheet panel */
+.sheet-sync-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  flex-wrap: wrap;
+}
+.sheet-sync-toggle-title {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.sheet-sync-toggle-status {
+  font-size: 0.8rem;
+  color: var(--muted);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.sheet-sync-chevron {
+  color: var(--muted);
+  transition: transform 0.2s var(--ease);
+  margin-left: auto;
+}
+.sheet-sync-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Expenses: search + category filter */
+.expense-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 1rem;
+}
+.expense-filters input {
+  flex: 2 1 220px;
+}
+.expense-filters select {
+  flex: 1 1 160px;
+  width: auto;
+}
+.expense-filter-summary {
+  font-size: 12px;
+  color: var(--muted);
+  margin: -0.5rem 0 1rem;
+}
+
+/* Dashboard: category breakdown rows */
+.breakdown-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.breakdown-row-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+.breakdown-row-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex: none;
+}
+.breakdown-row-amount {
+  font-size: 13px;
+  white-space: nowrap;
+  margin-left: auto;
+}
+.breakdown-row-amount span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.breakdown-row-amount .breakdown-row-pct {
+  display: inline-block;
+  min-width: 3.2em;
+  text-align: right;
+  font-weight: 600;
+}
+.breakdown-row-note {
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+/* Settings: save bar that stays on screen while there are unsaved edits */
+.settings-savebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border2);
+}
+.settings-savebar-dirty {
+  position: sticky;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 20;
+  border-color: var(--accent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.settings-savebar-status {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 0;
+}
+.settings-savebar-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Dashboard chart caption (replaces a legend whose colours didn't match per-category bars) */
+.chart-caption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 0 0 0.75rem;
+}
+.chart-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.chart-swatch-actual {
+  margin-left: 10px;
+  background: linear-gradient(90deg, #ff8c5a, #3dbe7a, #38bdf8, #a78bfa);
 }
