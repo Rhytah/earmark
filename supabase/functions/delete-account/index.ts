@@ -10,13 +10,12 @@
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.4'
+import { deleteUserAndFiles } from '../_shared/accountDeletion.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
-
-const BUCKETS = ['expense-receipts', 'insurance-docs']
 
 function reply(status: number, body: unknown) {
   return new Response(JSON.stringify(body), {
@@ -69,35 +68,11 @@ serve(async (req) => {
 
   const admin = createClient(supabaseUrl, serviceKey, authOpts)
 
-  // Collect file paths before deleting the user (listing doesn't depend on rows).
-  const paths: Record<string, string[]> = {}
-  for (const bucket of BUCKETS) {
-    paths[bucket] = []
-    for (let offset = 0; ; offset += 1000) {
-      const { data: files, error } = await admin.storage.from(bucket).list(user.id, { limit: 1000, offset })
-      if (error || !files?.length) break
-      paths[bucket].push(...files.filter((f) => f.id).map((f) => `${user.id}/${f.name}`))
-      if (files.length < 1000) break
-    }
-  }
-
-  const { error: deleteError } = await admin.auth.admin.deleteUser(user.id)
-  if (deleteError) {
+  const result = await deleteUserAndFiles(admin, user.id)
+  if (!result.ok) {
     return reply(500, { error: 'Could not delete the account. Nothing was removed; try again.' })
   }
-
-  let filesRemoved = 0
-  let filesPending = 0
-  for (const bucket of BUCKETS) {
-    const list = paths[bucket]
-    for (let i = 0; i < list.length; i += 100) {
-      const chunk = list.slice(i, i + 100)
-      const { data: gone, error } = await admin.storage.from(bucket).remove(chunk)
-      const n = error ? 0 : (gone?.length ?? 0)
-      filesRemoved += n
-      filesPending += chunk.length - n
-    }
-  }
+  const { filesRemoved, filesPending } = result
 
   return reply(200, { deleted: true, filesRemoved, filesPending })
 })

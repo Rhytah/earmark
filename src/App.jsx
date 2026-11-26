@@ -15,6 +15,8 @@ import Income from './pages/Income'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
+import Admin from './pages/Admin'
+import { useAdminRole } from './lib/adminService'
 import { Spinner } from './components/UI'
 import { useGoogleSheetSync } from './lib/useGoogleSheetSync'
 import TrackingReminderRunner from './components/TrackingReminderRunner'
@@ -34,6 +36,7 @@ function GoogleSheetSyncRunner() {
 
 function AppRoutes({ theme, onToggleTheme }) {
   const { user, loading, passwordRecovery } = useAuth()
+  const { role: adminRole, loading: adminLoading } = useAdminRole(user?.id)
 
   if (loading) {
     return (
@@ -52,7 +55,7 @@ function AppRoutes({ theme, onToggleTheme }) {
       <GoogleSheetSyncRunner />
       <TrackingReminderRunner />
       <div className="app-shell">
-        <Nav theme={theme} onToggleTheme={onToggleTheme} />
+        <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
         <main className="main-content">
           <Routes>
             <Route path="/" element={<Dashboard />} />
@@ -66,6 +69,12 @@ function AppRoutes({ theme, onToggleTheme }) {
             <Route path="/investments" element={<Investments />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
+            <Route
+              path="/admin"
+              element={
+                adminLoading ? <Spinner /> : adminRole ? <Admin role={adminRole} currentUserId={user.id} /> : <Navigate to="/" replace />
+              }
+            />
           </Routes>
         </main>
       </div>

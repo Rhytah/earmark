@@ -63,7 +63,7 @@ export default function Dashboard() {
     [trackers, logsByTracker, month, budget, expenses],
   )
 
-  const { totalSpend, remaining, byCategory, chartData, otherSpend } = useMemo(() => {
+  const { totalSpend, remaining, byCategory, chartData, otherSpend, offBudget } = useMemo(() => {
     const totalSpend = expenses.reduce((s, e) => s + (e.amount || 0), 0)
     const investedOutflow = transactions
       .filter((t) => ['buy', 'deposit'].includes(t.tx_type))
@@ -79,6 +79,17 @@ export default function Dashboard() {
     const otherSpend = Object.entries(spendMap)
       .filter(([cat]) => !budgetNames.has(cat))
       .reduce((sum, [, amt]) => sum + amt, 0)
+
+    // Where the off-budget spend came from, so the hint matches this user's setup.
+    const offBudget = { sheet: 0, other: 0, categories: [] }
+    const offBudgetCats = new Set()
+    expenses.forEach((e) => {
+      if (budgetNames.has(e.category)) return
+      if (e.source === 'google_sheet') offBudget.sheet += e.amount || 0
+      else offBudget.other += e.amount || 0
+      if (e.category) offBudgetCats.add(e.category)
+    })
+    offBudget.categories = [...offBudgetCats].sort((a, b) => a.localeCompare(b))
 
     const byCategory = budget.map((b) => ({
       ...b,
@@ -106,7 +117,7 @@ export default function Dashboard() {
       color: b.color,
     }))
 
-    return { totalSpend, remaining, byCategory, chartData, otherSpend }
+    return { totalSpend, remaining, byCategory, chartData, otherSpend, offBudget }
   }, [expenses, monthlyIncome, budget, transactions])
 
   const typeColor = { fixed: 'var(--teal)', variable: 'var(--amber)', savings: 'var(--green)' }
@@ -208,9 +219,26 @@ export default function Dashboard() {
       {!loading && otherSpend > 0 && (
         <Card style={{ marginBottom: '1.5rem', borderColor: 'var(--amber)' }}>
           <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
-            UGX {fmt(otherSpend)} synced from your sheet uses categories not in Settings → Budget. Rename the{' '}
-            <strong>category</strong> column in your sheet to match your budget names, or see &ldquo;Other (not in
-            budget)&rdquo; below.
+            UGX {fmt(otherSpend)} this month is in{' '}
+            {offBudget.categories.length === 1 ? 'a category' : 'categories'} not in your budget
+            {offBudget.categories.length > 0 && (
+              <>
+                {' '}(<strong>{offBudget.categories.slice(0, 5).join(', ')}</strong>
+                {offBudget.categories.length > 5 && ` and ${offBudget.categories.length - 5} more`})
+              </>
+            )}
+            . Add {offBudget.categories.length === 1 ? 'it' : 'them'} in <strong>Settings → Budget</strong>
+            {offBudget.other > 0 && ', or change the category on those expenses'}
+            {offBudget.sheet > 0 && (
+              <>
+                {offBudget.other > 0 ? '. ' : ', or rename the '}
+                {offBudget.other > 0 && (
+                  <>UGX {fmt(offBudget.sheet)} of it came from your Google Sheet — rename the </>
+                )}
+                <strong>category</strong> column in your sheet to match your budget names
+              </>
+            )}
+            . It&rsquo;s shown as &ldquo;Other (not in budget)&rdquo; below.
           </p>
         </Card>
       )}

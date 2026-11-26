@@ -10,6 +10,7 @@ import {
   PieChart,
   Receipt,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
   TrendingUp,
@@ -31,7 +32,7 @@ const coreLinks = [
   { to: '/settings', icon: Settings, label: 'Settings' },
 ]
 
-export default function Nav({ theme, onToggleTheme }) {
+export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const { settings } = useAppSettings()
   const { user, signOut } = useAuth()
   const email = user?.email ?? ''
@@ -53,8 +54,9 @@ export default function Nav({ theme, onToggleTheme }) {
           ? [{ to: '/trackers', icon: Activity, label: 'Trackers' }]
           : []
 
-    return [coreLinks[0], coreLinks[1], ...trackerLinks, ...coreLinks.slice(2)]
-  }, [settings.trackers])
+    const adminLinks = isAdmin ? [{ to: '/admin', icon: ShieldCheck, label: 'Admin' }] : []
+    return [coreLinks[0], coreLinks[1], ...trackerLinks, ...coreLinks.slice(2), ...adminLinks]
+  }, [settings.trackers, isAdmin])
 
   useEffect(() => {
     setMobileOpen(false)
