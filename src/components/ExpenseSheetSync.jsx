@@ -15,12 +15,12 @@ const INTERVALS = [
 
 function formatSyncResult(result) {
   if (result.error && !result.count) return result.error
-  let msg = `Imported ${result.count} expense(s) from your sheet.`
+  let msg = `Brought in ${result.count} expense${result.count === 1 ? '' : 's'} from your sheet.`
   if (result.dateRange) {
     msg += ` Dates: ${result.dateRange.min} → ${result.dateRange.max}.`
   }
   if (result.error) msg += ` ${result.error}`
-  else msg += ' Check Dashboard month picker matches your sheet dates.'
+  else msg += ' If you don’t see them, switch the month picker to those dates.'
   return msg
 }
 
@@ -118,14 +118,14 @@ export default function ExpenseSheetSync() {
       {expanded && (
       <div style={{ marginTop: 14 }}>
       <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-        Use a <strong>dedicated tab</strong> with one flat expense table (no side summaries). Share the sheet as{' '}
-        <strong>Anyone with the link can view</strong>, then paste the tab URL including <code>#gid=…</code> if needed.
+        Keep your expenses on their own tab as one simple table, share the sheet as{' '}
+        <strong>Anyone with the link can view</strong>, then paste that tab&apos;s link below.
       </p>
       <details open={!settings.sheet_sync_url} style={{ marginBottom: 12, fontSize: 12, color: 'var(--muted)' }}>
         <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--text)' }}>Recommended template</summary>
         <p style={{ marginTop: 8, lineHeight: 1.5 }}>
-          Row 1 = headers exactly as below. <strong>category</strong> must match your Settings budget names. Dates:
-          YYYY-MM-DD (best) or June 1, 2026. Amounts: numbers only (commas OK).
+          Start with these column headings. Use your budget category names so everything lands in the right place.
+          Dates like 2026-06-01 work best; amounts can include commas.
         </p>
         <pre
           style={{

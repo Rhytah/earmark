@@ -4,8 +4,9 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 
 import { Camera, ChevronRight, PieChart, Plus, Wallet } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
-import { displayNameOf } from '../lib/userDisplay'
+import { firstNameOf } from '../lib/userDisplay'
 import { useCountUp } from '../lib/useCountUp'
+import { celebrateOnce } from '../lib/celebrate'
 import { useExpenses, useIncome, useInvestments, useTrackerLogsBatch, useExpensesHistory } from '../lib/hooks'
 import { budgetLineAmount, fmt, getCurrentMonth } from '../lib/constants'
 import { monthIncomeView } from '../lib/income'
@@ -114,7 +115,7 @@ export default function Dashboard() {
   const { settings } = useAppSettings()
   const isNarrow = useIsNarrow()
   const { user } = useAuth()
-  const firstName = (displayNameOf(user) || String(user?.email || '').split('@')[0] || '').split(' ')[0]
+  const firstName = firstNameOf(user)
   const { budget } = settings
   const [month, setMonth] = useState(getCurrentMonth())
   const { entries: incomeEntries } = useIncome(month)
@@ -215,6 +216,12 @@ export default function Dashboard() {
   // Stat tiles are narrow on phones; use 3.45M-style amounts there.
   const money = (n) => (isNarrow ? compactFmt.format(n) : fmt(n))
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
+
+  // A finished month that ended with money left gets a one-time celebration.
+  const monthClosedWell = !loading && month < getCurrentMonth() && monthlyIncome > 0 && remaining > 0
+  useEffect(() => {
+    if (monthClosedWell && user?.id) celebrateOnce(`${user.id}:${month}`)
+  }, [monthClosedWell, month, user?.id])
 
   const spendingProfile = useMemo(
     () => buildSpendingProfile(profileExpenses, { salary: monthlyIncome, budget }),

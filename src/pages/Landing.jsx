@@ -1,0 +1,152 @@
+import { useRef, useState } from 'react'
+import { Activity, Camera, Lock, Sparkles } from 'lucide-react'
+import Login from './Login'
+
+const FEATURES = [
+  {
+    icon: Sparkles,
+    color: 'var(--accent)',
+    title: 'See what’s left, at a glance',
+    text: 'One number that matters — what you can still spend this month — with a ring that fills as the month goes.',
+  },
+  {
+    icon: Camera,
+    color: 'var(--purple)',
+    title: 'Log spending in seconds',
+    text: 'Type it, snap a receipt and let Earmark read it, or sync the Google Sheet you already keep.',
+  },
+  {
+    icon: Activity,
+    color: 'var(--green)',
+    title: 'Habits and goals that stick',
+    text: 'Track the gym, reading or anything else, and watch savings goals and badges grow.',
+  },
+  {
+    icon: Lock,
+    color: 'var(--amber)',
+    title: 'Private by design',
+    text: 'Only you can see your numbers. Not other users, and not even the people who run Earmark.',
+  },
+]
+
+const PREVIEW_ROWS = [
+  { name: 'Groceries', pct: 60, color: '#ff8c5a' },
+  { name: 'Transport', pct: 63, color: '#38bdf8' },
+  { name: 'Dining & misc', pct: 41, color: '#ffb347' },
+  { name: 'Emergency fund', pct: 100, color: '#10b981' },
+]
+
+/** A small, static picture of the dashboard so visitors can see what they'll get. */
+function AppPreview() {
+  const r = 30
+  const c = 2 * Math.PI * r
+  return (
+    <div className="landing-preview" aria-hidden>
+      <div className="landing-preview-top">
+        <div>
+          <div className="landing-preview-label">Left to spend</div>
+          <div className="landing-preview-amount">UGX 1,222,000</div>
+          <div className="landing-preview-mood">🎉 Ahead of pace this month</div>
+        </div>
+        <svg viewBox="0 0 80 80" width="76" height="76" className="landing-preview-ring">
+          <circle cx="40" cy="40" r={r} fill="none" stroke="var(--border2)" strokeWidth="8" />
+          <circle
+            cx="40"
+            cy="40"
+            r={r}
+            fill="none"
+            stroke="var(--green)"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={c}
+            strokeDashoffset={c * 0.35}
+            transform="rotate(-90 40 40)"
+          />
+          <text x="40" y="45" textAnchor="middle" fontSize="15" fontWeight="800" fill="var(--text)">
+            65%
+          </text>
+        </svg>
+      </div>
+      <div className="landing-preview-rows">
+        {PREVIEW_ROWS.map((row, i) => (
+          <div key={row.name} className="landing-preview-row">
+            <span>{row.name}</span>
+            <div className="landing-preview-bar">
+              <i style={{ width: `${row.pct}%`, background: row.color, animationDelay: `${0.3 + i * 0.12}s` }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="landing-preview-toast">✓ Added Market run · UGX 96,000</div>
+    </div>
+  )
+}
+
+export default function Landing() {
+  const [authMode, setAuthMode] = useState('signin')
+  const panelRef = useRef(null)
+
+  const openAuth = (mode) => {
+    setAuthMode(mode)
+    panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+
+  return (
+    <div className="landing">
+      <header className="landing-nav">
+        <div className="landing-brand">
+          <span aria-hidden>💰</span> Earmark
+        </div>
+        <button type="button" className="landing-nav-link" onClick={() => openAuth('signin')}>
+          Sign in
+        </button>
+      </header>
+
+      <main className="landing-main">
+        <section className="landing-hero">
+          <div className="landing-copy">
+            <p className="landing-kicker">Your money, made calm</p>
+            <h1 className="landing-title">
+              Know where every <span className="landing-highlight">shilling</span> goes.
+            </h1>
+            <p className="landing-lead">
+              Earmark is a friendly budget for everyday life. Log spending in seconds, see what’s left at a glance,
+              and build habits that make next month easier.
+            </p>
+            <div className="landing-ctas">
+              <button type="button" className="landing-cta" onClick={() => openAuth('signup')}>
+                Get started — it’s free
+              </button>
+              <button type="button" className="landing-cta-ghost" onClick={() => openAuth('signin')}>
+                I already have an account
+              </button>
+            </div>
+            <AppPreview />
+          </div>
+
+          <div className="landing-auth" ref={panelRef}>
+            {/* key resets the form when a CTA switches between sign in and sign up */}
+            <Login key={authMode} embedded initialMode={authMode} />
+          </div>
+        </section>
+
+        <section className="landing-features" aria-label="What Earmark does">
+          {FEATURES.map((f) => {
+            const Icon = f.icon
+            return (
+              <div key={f.title} className="landing-feature" style={{ '--feature': f.color }}>
+                <span className="landing-feature-icon">
+                  <Icon size={20} />
+                </span>
+                <h2>{f.title}</h2>
+                <p>{f.text}</p>
+              </div>
+            )
+          })}
+        </section>
+      </main>
+
+      <footer className="landing-footer">Made for everyday budgets · UGX</footer>
+    </div>
+  )
+}

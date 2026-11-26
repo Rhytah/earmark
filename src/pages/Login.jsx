@@ -4,9 +4,9 @@ import { useAuth } from '../context/useAuth'
 import { authNetworkHint } from '../lib/supabase'
 import { Btn, Card } from '../components/UI'
 
-export default function Login() {
+export default function Login({ embedded = false, initialMode = 'signin' }) {
   const { signIn, signUp, resetPassword, updatePassword, passwordRecovery } = useAuth()
-  const [mode, setMode] = useState(passwordRecovery ? 'update' : 'signin')
+  const [mode, setMode] = useState(passwordRecovery ? 'update' : initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -110,14 +110,18 @@ export default function Login() {
       ? 'Reset password'
       : mode === 'update'
         ? 'Choose a new password'
-        : 'Earmark'
+        : mode === 'signup'
+          ? 'Create your account'
+          : 'Welcome back'
 
   const subtitle =
     mode === 'forgot'
       ? 'Enter your email and we will send a reset link.'
       : mode === 'update'
         ? 'Pick a new password for your account.'
-        : 'Your personal budget — sign in to access your data.'
+        : mode === 'signup'
+          ? 'Free, private, and set up in about a minute.'
+          : 'Sign in to see where your money is going.'
 
   const submitLabel =
     mode === 'forgot'
@@ -128,8 +132,7 @@ export default function Login() {
           ? 'Sign in'
           : 'Create account'
 
-  return (
-    <div className="auth-page">
+  const card = (
       <Card className="auth-card">
         <div className="auth-brand">
           <span className="auth-brand-mark" aria-hidden>
@@ -242,6 +245,8 @@ export default function Login() {
           </p>
         )}
       </Card>
-    </div>
   )
+
+  // On the landing page the card sits in its own column; elsewhere it's centred on the page.
+  return embedded ? card : <div className="auth-page">{card}</div>
 }

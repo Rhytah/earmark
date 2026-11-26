@@ -15,11 +15,15 @@ import Income from './pages/Income'
 import Profile from './pages/Profile'
 import Settings from './pages/Settings'
 import Login from './pages/Login'
+import Landing from './pages/Landing'
 import Admin from './pages/Admin'
 import { useAdminRole } from './lib/adminService'
 import { Spinner } from './components/UI'
 import { useGoogleSheetSync } from './lib/useGoogleSheetSync'
 import TrackingReminderRunner from './components/TrackingReminderRunner'
+import ToastProvider from './components/ToastProvider'
+import ConfettiHost from './components/ConfettiHost'
+import OnboardingGate from './components/OnboardingGate'
 
 import './index.css'
 
@@ -46,14 +50,21 @@ function AppRoutes({ theme, onToggleTheme }) {
     )
   }
 
-  if (!user || passwordRecovery) {
+  // Password-reset links land on the plain form; everyone else signed out sees the landing page.
+  if (passwordRecovery) {
     return <Login />
+  }
+  if (!user) {
+    return <Landing />
   }
 
   return (
     <SettingsProvider>
+      <ToastProvider>
       <GoogleSheetSyncRunner />
       <TrackingReminderRunner />
+      <ConfettiHost />
+      <OnboardingGate />
       <div className="app-shell">
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
         <main className="main-content">
@@ -78,6 +89,7 @@ function AppRoutes({ theme, onToggleTheme }) {
           </Routes>
         </main>
       </div>
+      </ToastProvider>
     </SettingsProvider>
   )
 }

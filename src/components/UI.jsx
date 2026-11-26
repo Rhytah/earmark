@@ -123,11 +123,14 @@ export function Spinner() {
   )
 }
 
-export function EmptyState({ icon, message }) {
+/** Friendly empty state: an icon, an optional title, a line of help and an optional action. */
+export function EmptyState({ icon, title, message, action }) {
   return (
     <div className="ui-empty">
-      <div className="ui-empty-icon">{icon}</div>
-      <div className="ui-empty-msg">{message}</div>
+      {icon && <div className="ui-empty-icon" aria-hidden>{icon}</div>}
+      {title && <div className="ui-empty-title">{title}</div>}
+      {message && <div className="ui-empty-msg">{message}</div>}
+      {action && <div className="ui-empty-action">{action}</div>}
     </div>
   )
 }

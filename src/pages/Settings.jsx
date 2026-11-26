@@ -13,6 +13,7 @@ import {
 } from '../lib/trackers'
 import { Btn, Card, SectionTitle, Spinner } from '../components/UI'
 import DeleteAccountCard from '../components/DeleteAccountCard'
+import { useToast } from '../context/toastContext'
 
 const SETTINGS_TABS = [
   { id: 'income', label: 'Income & goals', icon: Wallet },
@@ -47,6 +48,7 @@ export default function Settings() {
   const { settings, loading, saveSettings, reload } = useAppSettings()
   const [draft, setDraft] = useState(() => cloneSettings(settings))
   const [saving, setSaving] = useState(false)
+  const toast = useToast()
   // Tab lives in the URL hash so links like /settings#budget open the right section.
   const [tab, setTab] = useState(() => {
     const fromHash = window.location.hash.replace('#', '')
@@ -241,6 +243,7 @@ export default function Settings() {
     if (error) setMessage(error.message ?? 'Could not save.')
     else {
       setMessage('Saved successfully.')
+      toast('Settings saved')
       if (draft.tracking_reminders?.enabled && notificationPermission() === 'default') {
         await handleEnableNotifications()
       }
@@ -353,8 +356,8 @@ export default function Settings() {
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>App & income</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14, lineHeight: 1.5 }}>
-            Set your primary salary plus any other regular monthly inflows. Log actual receipts on the{' '}
-            <strong>Income</strong> tab when money arrives.
+            What you expect to earn each month. When money actually lands, log it on the{' '}
+            <strong>Income</strong> page.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
             <div style={fieldStyle}>
@@ -554,8 +557,8 @@ export default function Settings() {
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Budget category names</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>
-            These names must match how they appear on your monthly budget lines — used for emergency / investments
-            contribution hints on Goals.
+            Which of your budget lines are your savings pots? Goals uses these to show how your contributions are
+            adding up.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
             <div style={fieldStyle}>
@@ -602,8 +605,8 @@ export default function Settings() {
             </Btn>
           </div>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-            Optional habit trackers — gym, reading, meditation, or anything you want. Link a budget line to
-            auto-count matching expenses. Only enabled trackers appear in the nav.
+            Track the habits you care about — gym, reading, anything. Link one to a budget line and matching expenses
+            count toward it automatically.
           </p>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             {TRACKER_PRESETS.map((preset) => (
@@ -709,8 +712,8 @@ export default function Settings() {
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Tracking reminders</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-            Get a gentle nudge when you haven&apos;t logged an expense today. Browser notifications fire at your chosen
-            time while the app is open, or the next time you open it. You&apos;ll also see a banner on the Dashboard.
+            A friendly nudge on days you haven&apos;t logged anything, at the time you choose. You&apos;ll get a browser
+            notification and a reminder on your dashboard.
           </p>
           <div style={{ display: 'grid', gap: 14 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
@@ -795,8 +798,8 @@ export default function Settings() {
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Google Sheets sync</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-            Link a public Google Sheet to import expenses automatically. When you edit the sheet, this app refreshes on the
-            interval below. Share the sheet as <strong>Anyone with the link can view</strong>, or publish it to the web.
+            Already keep your spending in Google Sheets? Connect it and Earmark keeps up as you edit. The sheet needs
+            to be shared as <strong>Anyone with the link can view</strong>.
           </p>
           <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14, fontFamily: 'monospace' }}>
             date,category,description,amount,payment_method

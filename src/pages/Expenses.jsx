@@ -12,6 +12,7 @@ import {
 } from '../lib/expenseReceipts'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import ExpenseSheetSync from '../components/ExpenseSheetSync'
+import { useToast } from '../context/toastContext'
 import ScanReceiptModal from '../components/ScanReceiptModal'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
@@ -459,6 +460,7 @@ export default function Expenses() {
   const { expenses, loading, addExpense, addExpensesBulk, updateExpense, deleteExpense, refetch } = useExpenses(month)
   const [searchParams, setSearchParams] = useSearchParams()
   const [showForm, setShowForm] = useState(false)
+  const toast = useToast()
   const [editingExpense, setEditingExpense] = useState(null)
   const [showScan, setShowScan] = useState(false)
   const [showCsv, setShowCsv] = useState(false)
@@ -502,7 +504,8 @@ export default function Expenses() {
 
   const handleDelete = async (expense) => {
     const label = expense.description || expense.category
-    if (!window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})?${expense.receipt_path ? ' Its receipt will be deleted too.' : ''}`)) return
+    // A deleted receipt file can't be brought back, so those still ask first.
+    if (expense.receipt_path && !window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})? Its receipt will be deleted too.`)) return
     setDeleting(expense.id)
     if (expense.receipt_path) {
       try {
@@ -511,8 +514,39 @@ export default function Expenses() {
         // expense row may still delete even if storage fails
       }
     }
-    await deleteExpense(expense.id)
+    const { error } = await deleteExpense(expense.id)
     setDeleting(null)
+    if (error) {
+      toast({ tone: 'error', message: `Couldn't delete "${label}". Try again.` })
+      return
+    }
+    toast({
+      message: `Deleted "${label}"`,
+      action: expense.receipt_path
+        ? undefined
+        : {
+            label: 'Undo',
+            onClick: async () => {
+              const { error: undoErr } = await addExpense({
+                date: expense.date,
+                category: expense.category,
+                description: expense.description,
+                amount: expense.amount,
+                payment_method: expense.payment_method,
+                source: expense.source,
+                sheet_row_key: expense.sheet_row_key ?? null,
+              })
+              toast(undoErr ? { tone: 'error', message: "Couldn't restore it." } : `Restored "${label}"`)
+              if (!undoErr) void refetch()
+            },
+          },
+    })
+  }
+
+  const addExpenseWithToast = async (fields) => {
+    const result = await addExpense(fields)
+    if (!result.error) toast(`Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`)
+    return result
   }
 
   const catColor = (cat) => settings.budget.find((b) => b.category === cat)?.color || 'var(--muted)'
@@ -566,7 +600,7 @@ export default function Expenses() {
 
       {showForm && (
         <AddForm
-          onAdd={addExpense}
+          onAdd={addExpenseWithToast}
           onClose={() => setShowForm(false)}
           categories={categories}
           paymentMethods={paymentMethods}
@@ -580,7 +614,10 @@ export default function Expenses() {
           onUpdate={async (id, fields) => {
             const result = await updateExpense(id, fields)
             // Date may have moved to another month; reload so the list stays correct.
-            if (!result.error) await refetch()
+            if (!result.error) {
+              await refetch()
+              toast('Changes saved')
+            }
             return result
           }}
           onClose={() => setEditingExpense(null)}
@@ -615,9 +652,26 @@ export default function Expenses() {
       )}
 
       {loading ? <Spinner /> : expenses.length === 0 ? (
-        <EmptyState icon="🧾" message="No expenses this month. Tap Add, Scan or CSV to get started." />
+        <EmptyState
+          icon="🧾"
+          title="A clean slate"
+          message="Nothing spent this month yet. Log something by hand, or snap a receipt and let Earmark read it."
+          action={
+            <>
+              <Btn onClick={() => setShowForm(true)}>Add an expense</Btn>
+              <Btn variant="ghost" onClick={() => setShowScan(true)}>Scan a receipt</Btn>
+            </>
+          }
+        />
       ) : visible.length === 0 ? (
-        <EmptyState icon="🔍" message="No expenses match your search." />
+        <EmptyState
+          icon="🔍"
+          title="No matches"
+          message="Nothing this month matches that search or category."
+          action={
+            <Btn variant="ghost" onClick={() => { setSearch(''); setCategoryFilter('') }}>Clear filters</Btn>
+          }
+        />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {Object.entries(grouped).sort(([a],[b]) => b.localeCompare(a)).map(([date, items]) => (

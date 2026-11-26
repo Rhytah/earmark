@@ -3,6 +3,7 @@ import { Pencil, Trash2, Plus, X } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
 import { useIncome } from '../lib/hooks'
+import { useToast } from '../context/toastContext'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { incomeSourceOptions, monthIncomeView } from '../lib/income'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
@@ -203,6 +204,17 @@ export default function Income() {
   const [month, setMonth] = useState(getCurrentMonth())
   const { entries, loading, addIncome, updateIncome, deleteIncome } = useIncome(month)
   const [editingEntry, setEditingEntry] = useState(null)
+  const toast = useToast()
+  const addIncomeWithToast = async (fields) => {
+    const result = await addIncome(fields)
+    if (!result.error) toast(`Logged UGX ${fmt(fields.amount)} from ${fields.source} 💸`)
+    return result
+  }
+  const updateIncomeWithToast = async (id, fields) => {
+    const result = await updateIncome(id, fields)
+    if (!result.error) toast('Changes saved')
+    return result
+  }
   const [showForm, setShowForm] = useState(false)
   const [deleting, setDeleting] = useState(null)
 
@@ -216,11 +228,31 @@ export default function Income() {
 
   const handleDelete = async (entry) => {
     const label = entry.description?.trim() || entry.source
-    if (!window.confirm(`Delete "${label}" (UGX ${fmt(entry.amount)})?`)) return
     setDeleting(entry.id)
-    await deleteIncome(entry.id)
+    const { error } = await deleteIncome(entry.id)
     setDeleting(null)
+    if (error) {
+      toast({ tone: 'error', message: `Couldn't delete "${label}". Try again.` })
+      return
+    }
+    toast({
+      message: `Deleted "${label}"`,
+      action: {
+        label: 'Undo',
+        onClick: async () => {
+          const { error: undoErr } = await addIncome({
+            date: entry.date,
+            source: entry.source,
+            description: entry.description ?? '',
+            amount: entry.amount,
+            payment_method: entry.payment_method,
+          })
+          toast(undoErr ? { tone: 'error', message: "Couldn't restore it." } : `Restored "${label}"`)
+        },
+      },
+    })
   }
+
 
   return (
     <div className="page">
@@ -249,16 +281,16 @@ export default function Income() {
       {incomeView.total > 0 && (
         <Card style={{ marginBottom: '1rem' }}>
           <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
-            Sources from Settings: salary UGX {fmt(incomeView.salary)}
-            {incomeView.extraTotal > 0 && ` + extra UGX ${fmt(incomeView.extraTotal)}`}. Log each inflow here when
-            it arrives.
+            You&apos;re expecting UGX {fmt(incomeView.salary)} in salary
+            {incomeView.extraTotal > 0 && ` plus UGX ${fmt(incomeView.extraTotal)} from other sources`} this month. Log
+            each payment as it lands so your dashboard shows what&apos;s really left.
           </p>
         </Card>
       )}
 
       {showForm && (
         <AddIncomeForm
-          onAdd={addIncome}
+          onAdd={addIncomeWithToast}
           onClose={() => setShowForm(false)}
           sources={sources}
           paymentMethods={paymentMethods}
@@ -269,7 +301,7 @@ export default function Income() {
         <AddIncomeForm
           key={editingEntry.id}
           initial={editingEntry}
-          onUpdate={updateIncome}
+          onUpdate={updateIncomeWithToast}
           onClose={() => setEditingEntry(null)}
           sources={sources}
           paymentMethods={paymentMethods}
@@ -279,7 +311,12 @@ export default function Income() {
       {loading ? (
         <Spinner />
       ) : entries.length === 0 ? (
-        <EmptyState icon="💵" message="No income logged yet. Tap Add when money comes in." />
+        <EmptyState
+          icon="💵"
+          title="No money in yet this month"
+          message="When your salary or a side payment lands, log it here so your dashboard shows what's really left."
+          action={<Btn onClick={() => setShowForm(true)}>Log income</Btn>}
+        />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {Object.entries(grouped)
