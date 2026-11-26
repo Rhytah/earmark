@@ -1,6 +1,6 @@
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera } from 'lucide-react'
+import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useExpenses } from '../lib/hooks'
 import { parseExpensePasteMode } from '../lib/ledgerPaste'
@@ -190,15 +190,32 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   )
 }
 
-function AddForm({ onAdd, onClose, categories, paymentMethods }) {
+/** Add a new expense, or edit `initial` when it's given. */
+function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, paymentMethods }) {
+  const editing = Boolean(initial)
   const today = new Date().toISOString().split('T')[0]
-  const [form, setForm] = useState({
-    date: today,
-    category: categories[0] ?? '',
-    description: '',
-    amount: '',
-    payment_method: paymentMethods[0] ?? 'Card',
-  })
+  const [form, setForm] = useState(() =>
+    editing
+      ? {
+          date: initial.date,
+          category: initial.category,
+          description: initial.description ?? '',
+          amount: String(initial.amount ?? ''),
+          payment_method: initial.payment_method,
+        }
+      : {
+          date: today,
+          category: categories[0] ?? '',
+          description: '',
+          amount: '',
+          payment_method: paymentMethods[0] ?? 'Card',
+        },
+  )
+  // Keep the record's current values selectable even if they're no longer in Settings,
+  // so opening the editor never silently changes them.
+  const categoryOptions = editing && !categories.includes(initial.category) ? [initial.category, ...categories] : categories
+  const paymentOptions =
+    editing && !paymentMethods.includes(initial.payment_method) ? [initial.payment_method, ...paymentMethods] : paymentMethods
   const [receiptFile, setReceiptFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -206,11 +223,27 @@ function AddForm({ onAdd, onClose, categories, paymentMethods }) {
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
   const handleSubmit = async () => {
-    if (!form.amount || isNaN(Number(form.amount))) { setError('Enter a valid amount'); return }
+    const amount = Number(form.amount)
+    if (!form.amount || isNaN(amount) || amount <= 0) { setError('Enter an amount above 0'); return }
     if (!form.description.trim()) { setError('Add a description'); return }
+    if (!form.date) { setError('Pick a date'); return }
     setSaving(true)
     setError('')
-    const { data, error } = await onAdd({ ...form, amount: Number(form.amount) })
+    const fields = {
+      date: form.date,
+      category: form.category,
+      description: form.description.trim(),
+      amount,
+      payment_method: form.payment_method,
+    }
+    if (editing) {
+      const { error: updErr } = await onUpdate(initial.id, fields)
+      setSaving(false)
+      if (updErr) setError(updErr.message || 'Could not save changes')
+      else onClose()
+      return
+    }
+    const { data, error } = await onAdd(fields)
     if (error) { setError(error.message); setSaving(false); return }
 
     if (receiptFile && data?.id) {
@@ -239,14 +272,20 @@ function AddForm({ onAdd, onClose, categories, paymentMethods }) {
     <div className="modal-backdrop" role="presentation">
       <Card className="modal-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <span style={{ fontWeight: 700, fontSize: 16 }}>Log expense</span>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>{editing ? 'Edit expense' : 'Log expense'}</span>
           <button onClick={onClose} style={{ background: 'none', color: 'var(--muted)', padding: 4 }}><X size={18} /></button>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {editing && initial.source === 'google_sheet' && (
+            <div className="form-note form-note-warn">
+              This expense came from your Google Sheet. The next sync replaces it with the sheet&apos;s version, so fix
+              it in the sheet to make the change stick.
+            </div>
+          )}
           {field('Date', <input type="date" value={form.date} onChange={e => set('date', e.target.value)} />)}
           {field('Category', (
             <select value={form.category} onChange={e => set('category', e.target.value)}>
-              {categories.map((c) => (
+              {categoryOptions.map((c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -257,14 +296,14 @@ function AddForm({ onAdd, onClose, categories, paymentMethods }) {
           {field('Amount (UGX)', <input type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)} />)}
           {field('Payment method', (
             <select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>
-              {paymentMethods.map((p) => (
+              {paymentOptions.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
               ))}
             </select>
           ))}
-          {field(
+          {!editing && field(
             'Receipt (optional)',
             <div className="receipt-upload">
               <input
@@ -280,14 +319,16 @@ function AddForm({ onAdd, onClose, categories, paymentMethods }) {
             </div>,
           )}
           {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{error}</div>}
-          <Btn onClick={handleSubmit} disabled={saving}>{saving ? 'Saving…' : 'Add expense'}</Btn>
+          <Btn onClick={handleSubmit} disabled={saving}>
+            {saving ? 'Saving…' : editing ? 'Save changes' : 'Add expense'}
+          </Btn>
         </div>
       </Card>
     </div>
   )
 }
 
-function ExpenseRow({ expense, catColor, onDelete, onReceiptUpdated, deleting }) {
+function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, deleting }) {
   const fileRef = useRef(null)
   const [receiptBusy, setReceiptBusy] = useState(false)
 
@@ -327,7 +368,7 @@ function ExpenseRow({ expense, catColor, onDelete, onReceiptUpdated, deleting })
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
         <div style={{ width: 8, height: 8, borderRadius: 2, background: catColor, flexShrink: 0 }} />
-        <div style={{ minWidth: 0 }}>
+        <button type="button" className="record-row-main" onClick={() => onEdit(expense)} title="Edit expense">
           <div
             style={{
               fontWeight: 500,
@@ -356,10 +397,19 @@ function ExpenseRow({ expense, catColor, onDelete, onReceiptUpdated, deleting })
               </>
             )}
           </div>
-        </div>
+        </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <span style={{ fontWeight: 700, fontSize: 14 }}>UGX {fmt(expense.amount)}</span>
+        <button
+          type="button"
+          onClick={() => onEdit(expense)}
+          title="Edit expense"
+          aria-label={`Edit ${expense.description || expense.category}`}
+          className="expense-receipt-btn"
+        >
+          <Pencil size={14} />
+        </button>
         <input
           ref={fileRef}
           type="file"
@@ -406,9 +456,10 @@ export default function Expenses() {
   const categories = settings.budget.map((b) => b.category)
   const paymentMethods = settings.payment_methods?.length ? settings.payment_methods : ['Card']
   const [month, setMonth] = useState(getCurrentMonth())
-  const { expenses, loading, addExpense, addExpensesBulk, deleteExpense, refetch } = useExpenses(month)
+  const { expenses, loading, addExpense, addExpensesBulk, updateExpense, deleteExpense, refetch } = useExpenses(month)
   const [searchParams, setSearchParams] = useSearchParams()
   const [showForm, setShowForm] = useState(false)
+  const [editingExpense, setEditingExpense] = useState(null)
   const [showScan, setShowScan] = useState(false)
   const [showCsv, setShowCsv] = useState(false)
   const [deleting, setDeleting] = useState(null)
@@ -416,10 +467,18 @@ export default function Expenses() {
   const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
-    if (searchParams.get('scan') === '1') {
-      setShowScan(true)
-      setSearchParams({}, { replace: true })
+    // Deep links: /expenses?add=1, ?scan=1, ?category=Groceries&month=2026-11
+    if (![...searchParams.keys()].length) return
+    if (searchParams.get('scan') === '1') setShowScan(true)
+    if (searchParams.get('add') === '1') setShowForm(true)
+    const cat = searchParams.get('category')
+    if (cat) {
+      setCategoryFilter(cat)
+      setSearch('')
     }
+    const m = searchParams.get('month')
+    if (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) setMonth(m)
+    setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
 
   const needle = search.trim().toLowerCase()
@@ -514,6 +573,22 @@ export default function Expenses() {
         />
       )}
 
+      {editingExpense && (
+        <AddForm
+          key={editingExpense.id}
+          initial={editingExpense}
+          onUpdate={async (id, fields) => {
+            const result = await updateExpense(id, fields)
+            // Date may have moved to another month; reload so the list stays correct.
+            if (!result.error) await refetch()
+            return result
+          }}
+          onClose={() => setEditingExpense(null)}
+          categories={categories}
+          paymentMethods={paymentMethods}
+        />
+      )}
+
       {!loading && expenses.length > 0 && (
         <>
           <div className="expense-filters">
@@ -561,6 +636,7 @@ export default function Expenses() {
                       catColor={catColor(e.category)}
                       deleting={deleting}
                       onDelete={handleDelete}
+                      onEdit={setEditingExpense}
                       onReceiptUpdated={() => void refetch()}
                     />
                   </div>

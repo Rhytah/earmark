@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, RotateCcw, RefreshCw } from 'lucide-react'
+import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
 import { DEFAULT_APP_SETTINGS, fmt, getCurrentMonth } from '../lib/constants'
@@ -13,6 +13,15 @@ import {
 } from '../lib/trackers'
 import { Btn, Card, SectionTitle, Spinner } from '../components/UI'
 import DeleteAccountCard from '../components/DeleteAccountCard'
+
+const SETTINGS_TABS = [
+  { id: 'income', label: 'Income & goals', icon: Wallet },
+  { id: 'budget', label: 'Budget', icon: PieChart },
+  { id: 'trackers', label: 'Trackers & reminders', icon: Activity },
+  { id: 'sync', label: 'Sheet sync', icon: FileSpreadsheet },
+  { id: 'account', label: 'Account', icon: UserCog },
+]
+const TAB_IDS = SETTINGS_TABS.map((t) => t.id)
 import { createExtraIncomeRow, incomeSummary } from '../lib/income'
 import {
   DAY_LABELS,
@@ -38,6 +47,15 @@ export default function Settings() {
   const { settings, loading, saveSettings, reload } = useAppSettings()
   const [draft, setDraft] = useState(() => cloneSettings(settings))
   const [saving, setSaving] = useState(false)
+  // Tab lives in the URL hash so links like /settings#budget open the right section.
+  const [tab, setTab] = useState(() => {
+    const fromHash = window.location.hash.replace('#', '')
+    return TAB_IDS.includes(fromHash) ? fromHash : 'income'
+  })
+  const selectTab = (id) => {
+    setTab(id)
+    window.history.replaceState(null, '', `#${id}`)
+  }
   const dirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(cloneSettings(settings)),
     [draft, settings],
@@ -302,8 +320,7 @@ export default function Settings() {
         <div>
           <h1 className="page-title">Settings</h1>
           <p className="page-subtitle">
-            Salary, categories, and goals are stored in your account on Supabase. Each user has their own settings and data.
-            Numbers are formatted with the same locale as the rest of the app (e.g. {fmt(1_000)}).
+            Your income, budget, trackers and account. Edits on any tab are saved together.
           </p>
         </div>
         <div className="page-header-actions">
@@ -312,511 +329,542 @@ export default function Settings() {
           </Btn>
         </div>
       </header>
+      <div className="settings-tabs" role="tablist" aria-label="Settings sections">
+        {SETTINGS_TABS.map((t) => {
+          const Icon = t.icon
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={tab === t.id ? 'settings-tab active' : 'settings-tab'}
+              onClick={() => selectTab(t.id)}
+            >
+              <Icon size={15} />
+              <span>{t.label}</span>
+            </button>
+          )
+        })}
+      </div>
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <SectionTitle>App & income</SectionTitle>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14, lineHeight: 1.5 }}>
-          Set your primary salary plus any other regular monthly inflows. Log actual receipts on the{' '}
-          <strong>Income</strong> tab when money arrives.
-        </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>App name (nav & tab title)</label>
-            <input
-              value={draft.app_title}
-              onChange={(e) => setDraft((d) => ({ ...d, app_title: e.target.value }))}
-            />
-          </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>Primary monthly salary</label>
-            <input
-              type="number"
-              min={0}
-              value={draft.salary}
-              onChange={(e) => setDraft((d) => ({ ...d, salary: e.target.value }))}
-            />
-          </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>Emergency fund target (balance goal)</label>
-            <input
-              type="number"
-              value={draft.emergency_fund_target}
-              onChange={(e) => setDraft((d) => ({ ...d, emergency_fund_target: e.target.value }))}
-            />
-          </div>
-        </div>
-
-        <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: 10 }}>
-            <SectionTitle style={{ marginBottom: 0 }}>Extra income sources</SectionTitle>
-            <Btn variant="ghost" size="sm" onClick={addExtraIncomeRow} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={16} /> Add source
-            </Btn>
-          </div>
-          {(draft.extra_income || []).length === 0 ? (
-            <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
-              No extra sources yet — add freelance, rent, dividends, or other regular inflows.
-            </p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {(draft.extra_income || []).map((row, i) => (
-                <div
-                  key={row.id || i}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr minmax(120px, 160px) auto',
-                    gap: 10,
-                    alignItems: 'end',
-                  }}
-                >
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Source name</label>
-                    <input
-                      value={row.label}
-                      onChange={(e) => updateExtraIncomeRow(i, 'label', e.target.value)}
-                      placeholder="Freelance, rent, bonus…"
-                    />
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Monthly amount</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={row.amount}
-                      onChange={(e) => updateExtraIncomeRow(i, 'amount', e.target.value)}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => removeExtraIncomeRow(i)}
-                    style={{ background: 'none', color: 'var(--muted)', padding: 10 }}
-                    aria-label="Remove income source"
-                  >
-                    <Trash2 size={18} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 14, marginBottom: 0 }}>
-            Total monthly income:{' '}
-            <strong style={{ color: 'var(--text)' }}>UGX {fmt(draftIncome.total)}</strong>
-            {draftIncome.extraTotal > 0 && (
-              <span>
-                {' '}
-                (salary {fmt(draftIncome.salary)} + extra {fmt(draftIncome.extraTotal)})
-              </span>
-            )}
+      {tab === 'income' && (
+        <>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>App & income</SectionTitle>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14, lineHeight: 1.5 }}>
+            Set your primary salary plus any other regular monthly inflows. Log actual receipts on the{' '}
+            <strong>Income</strong> tab when money arrives.
           </p>
-        </div>
-      </Card>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
+            <div style={fieldStyle}>
+              <label style={labelStyle}>App name (nav & tab title)</label>
+              <input
+                value={draft.app_title}
+                onChange={(e) => setDraft((d) => ({ ...d, app_title: e.target.value }))}
+              />
+            </div>
+            <div style={fieldStyle}>
+              <label style={labelStyle}>Primary monthly salary</label>
+              <input
+                type="number"
+                min={0}
+                value={draft.salary}
+                onChange={(e) => setDraft((d) => ({ ...d, salary: e.target.value }))}
+              />
+            </div>
+            <div style={fieldStyle}>
+              <label style={labelStyle}>Emergency fund target (balance goal)</label>
+              <input
+                type="number"
+                value={draft.emergency_fund_target}
+                onChange={(e) => setDraft((d) => ({ ...d, emergency_fund_target: e.target.value }))}
+              />
+            </div>
+          </div>
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: 10 }}>
-          <SectionTitle style={{ marginBottom: 0 }}>Personal trackers</SectionTitle>
-          <Btn variant="ghost" size="sm" onClick={() => addTracker()} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Plus size={16} /> Add tracker
-          </Btn>
-        </div>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-          Optional habit trackers — gym, reading, meditation, or anything you want. Link a budget line to
-          auto-count matching expenses. Only enabled trackers appear in the nav.
-        </p>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
-          {TRACKER_PRESETS.map((preset) => (
-            <Btn key={preset.label} variant="ghost" size="sm" onClick={() => addTracker(preset)}>
-              + {preset.label}
-            </Btn>
-          ))}
-        </div>
-        {(draft.trackers || []).length === 0 ? (
-          <p style={{ fontSize: 13, color: 'var(--muted)' }}>No trackers yet — add one above or use a quick preset.</p>
-        ) : (
+          <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid var(--border)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: 10 }}>
+              <SectionTitle style={{ marginBottom: 0 }}>Extra income sources</SectionTitle>
+              <Btn variant="ghost" size="sm" onClick={addExtraIncomeRow} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Plus size={16} /> Add source
+              </Btn>
+            </div>
+            {(draft.extra_income || []).length === 0 ? (
+              <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>
+                No extra sources yet — add freelance, rent, dividends, or other regular inflows.
+              </p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {(draft.extra_income || []).map((row, i) => (
+                  <div
+                    key={row.id || i}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '1fr minmax(120px, 160px) auto',
+                      gap: 10,
+                      alignItems: 'end',
+                    }}
+                  >
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Source name</label>
+                      <input
+                        value={row.label}
+                        onChange={(e) => updateExtraIncomeRow(i, 'label', e.target.value)}
+                        placeholder="Freelance, rent, bonus…"
+                      />
+                    </div>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Monthly amount</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={row.amount}
+                        onChange={(e) => updateExtraIncomeRow(i, 'amount', e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeExtraIncomeRow(i)}
+                      style={{ background: 'none', color: 'var(--muted)', padding: 10 }}
+                      aria-label="Remove income source"
+                    >
+                      <Trash2 size={18} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 14, marginBottom: 0 }}>
+              Total monthly income:{' '}
+              <strong style={{ color: 'var(--text)' }}>UGX {fmt(draftIncome.total)}</strong>
+              {draftIncome.extraTotal > 0 && (
+                <span>
+                  {' '}
+                  (salary {fmt(draftIncome.salary)} + extra {fmt(draftIncome.extraTotal)})
+                </span>
+              )}
+            </p>
+          </div>
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Investment goals (3)</SectionTitle>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {(draft.trackers || []).map((tracker, i) => (
+            {draft.investment_goals.map((g, i) => (
               <div
-                key={tracker.id || i}
+                key={i}
                 style={{
-                  padding: '14px 0',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+                  gap: 12,
+                  padding: '12px 0',
                   borderTop: i > 0 ? '1px solid var(--border)' : 'none',
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
-                    <input
-                      type="checkbox"
-                      checked={tracker.enabled !== false}
-                      onChange={(e) => updateTracker(i, 'enabled', e.target.checked)}
-                    />
-                    Enabled
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => removeTracker(i)}
-                    style={{ background: 'none', color: 'var(--muted)', padding: 6 }}
-                    aria-label="Remove tracker"
-                  >
-                    <Trash2 size={16} />
-                  </button>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Label</label>
+                  <input value={g.label} onChange={(e) => updateGoal(i, 'label', e.target.value)} />
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Label</label>
-                    <input value={tracker.label} onChange={(e) => updateTracker(i, 'label', e.target.value)} />
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Icon</label>
-                    <select value={tracker.icon} onChange={(e) => updateTracker(i, 'icon', e.target.value)}>
-                      {TRACKER_ICON_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Budget line</label>
-                    <select
-                      value={tracker.budget_category}
-                      onChange={(e) => updateTracker(i, 'budget_category', e.target.value)}
-                    >
-                      <option value="">— none —</option>
-                      {draft.budget.map((b) => (
-                        <option key={b.category} value={b.category}>
-                          {b.category}
-                        </option>
-                      ))}
-                    </select>
-                    <span style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4, display: 'block' }}>
-                      Expenses in this category count toward the tracker.
-                    </span>
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Cost per log (0 = free)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={tracker.unit_cost}
-                      onChange={(e) => updateTracker(i, 'unit_cost', e.target.value)}
-                    />
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Target per week</label>
-                    <input
-                      type="number"
-                      min={1}
-                      value={tracker.target_per_week}
-                      onChange={(e) => updateTracker(i, 'target_per_week', e.target.value)}
-                    />
-                  </div>
-                  <div style={fieldStyle}>
-                    <label style={labelStyle}>Unit label</label>
-                    <input
-                      value={tracker.unit_label}
-                      onChange={(e) => updateTracker(i, 'unit_label', e.target.value)}
-                      placeholder="session, class, day…"
-                    />
-                  </div>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Target amount</label>
+                  <input type="number" value={g.target} onChange={(e) => updateGoal(i, 'target', e.target.value)} />
+                </div>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Years</label>
+                  <input type="number" min={1} value={g.years} onChange={(e) => updateGoal(i, 'years', e.target.value)} />
                 </div>
               </div>
             ))}
           </div>
-        )}
-      </Card>
+        </Card>
+        </>
+      )}
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <SectionTitle>Budget category names</SectionTitle>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>
-          These names must match how they appear on your monthly budget lines — used for emergency / investments
-          contribution hints on Goals.
-        </p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>Emergency fund budget line name</label>
-            <input
-              value={draft.emergency_category}
-              onChange={(e) => setDraft((d) => ({ ...d, emergency_category: e.target.value }))}
-            />
+      {tab === 'budget' && (
+        <>
+        <Card style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+            <SectionTitle style={{ marginBottom: 0 }}>Monthly budget lines</SectionTitle>
+            <Btn variant="ghost" size="sm" onClick={addBudgetRow} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Plus size={16} /> Add line
+            </Btn>
           </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>Investments budget line name</label>
-            <input
-              value={draft.investments_category}
-              onChange={(e) => setDraft((d) => ({ ...d, investments_category: e.target.value }))}
-            />
-          </div>
-        </div>
-      </Card>
-
-      <Card style={{ marginBottom: '1rem' }}>
-        <SectionTitle>Expenses — payment methods</SectionTitle>
-        <div style={fieldStyle}>
-          <label style={labelStyle}>Comma-separated labels</label>
-          <input
-            value={draft.payment_methods.join(', ')}
-            onChange={(e) =>
-              setDraft((d) => ({
-                ...d,
-                payment_methods: e.target.value.split(',').map((x) => x.trim()),
-              }))
-            }
-          />
-        </div>
-      </Card>
-
-      <Card style={{ marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-          <SectionTitle style={{ marginBottom: 0 }}>Monthly budget lines</SectionTitle>
-          <Btn variant="ghost" size="sm" onClick={addBudgetRow} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Plus size={16} /> Add line
-          </Btn>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {draft.budget.map((row, i) => (
-            <div
-              key={i}
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-                gap: 10,
-                alignItems: 'end',
-                padding: '10px 0',
-                borderTop: i > 0 ? '1px solid var(--border)' : 'none',
-              }}
-            >
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Category</label>
-                <input value={row.category} onChange={(e) => updateBudgetRow(i, 'category', e.target.value)} />
-              </div>
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Amount / month</label>
-                <input
-                  type="number"
-                  value={row.amount}
-                  onChange={(e) => updateBudgetRow(i, 'amount', e.target.value)}
-                />
-              </div>
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Type</label>
-                <select value={row.type} onChange={(e) => updateBudgetRow(i, 'type', e.target.value)}>
-                  {BUDGET_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Color</label>
-                <input
-                  type="color"
-                  value={row.color?.startsWith('#') ? row.color : '#888888'}
-                  onChange={(e) => updateBudgetRow(i, 'color', e.target.value)}
-                  style={{ height: 42, padding: 4, cursor: 'pointer' }}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={() => removeBudgetRow(i)}
-                disabled={draft.budget.length <= 1}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {draft.budget.map((row, i) => (
+              <div
+                key={i}
                 style={{
-                  background: 'none',
-                  color: 'var(--muted)',
-                  padding: 10,
-                  opacity: draft.budget.length <= 1 ? 0.35 : 1,
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                  gap: 10,
+                  alignItems: 'end',
+                  padding: '10px 0',
+                  borderTop: i > 0 ? '1px solid var(--border)' : 'none',
                 }}
-                aria-label="Remove row"
               >
-                <Trash2 size={18} />
-              </button>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      <Card style={{ marginBottom: '1rem' }}>
-        <SectionTitle>Tracking reminders</SectionTitle>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-          Get a gentle nudge when you haven&apos;t logged an expense today. Browser notifications fire at your chosen
-          time while the app is open, or the next time you open it. You&apos;ll also see a banner on the Dashboard.
-        </p>
-        <div style={{ display: 'grid', gap: 14 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={Boolean(draft.tracking_reminders?.enabled)}
-              onChange={(e) => updateTrackingReminders({ enabled: e.target.checked })}
-            />
-            Remind me to log expenses
-          </label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Category</label>
+                  <input value={row.category} onChange={(e) => updateBudgetRow(i, 'category', e.target.value)} />
+                </div>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Amount / month</label>
+                  <input
+                    type="number"
+                    value={row.amount}
+                    onChange={(e) => updateBudgetRow(i, 'amount', e.target.value)}
+                  />
+                </div>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Type</label>
+                  <select value={row.type} onChange={(e) => updateBudgetRow(i, 'type', e.target.value)}>
+                    {BUDGET_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={fieldStyle}>
+                  <label style={labelStyle}>Color</label>
+                  <input
+                    type="color"
+                    value={row.color?.startsWith('#') ? row.color : '#888888'}
+                    onChange={(e) => updateBudgetRow(i, 'color', e.target.value)}
+                    style={{ height: 42, padding: 4, cursor: 'pointer' }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeBudgetRow(i)}
+                  disabled={draft.budget.length <= 1}
+                  style={{
+                    background: 'none',
+                    color: 'var(--muted)',
+                    padding: 10,
+                    opacity: draft.budget.length <= 1 ? 0.35 : 1,
+                  }}
+                  aria-label="Remove row"
+                >
+                  <Trash2 size={18} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Budget category names</SectionTitle>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>
+            These names must match how they appear on your monthly budget lines — used for emergency / investments
+            contribution hints on Goals.
+          </p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
             <div style={fieldStyle}>
-              <label style={labelStyle}>Reminder time</label>
+              <label style={labelStyle}>Emergency fund budget line name</label>
               <input
-                type="time"
-                value={draft.tracking_reminders?.time || '20:00'}
-                onChange={(e) => updateTrackingReminders({ time: e.target.value })}
-                disabled={!draft.tracking_reminders?.enabled}
+                value={draft.emergency_category}
+                onChange={(e) => setDraft((d) => ({ ...d, emergency_category: e.target.value }))}
+              />
+            </div>
+            <div style={fieldStyle}>
+              <label style={labelStyle}>Investments budget line name</label>
+              <input
+                value={draft.investments_category}
+                onChange={(e) => setDraft((d) => ({ ...d, investments_category: e.target.value }))}
               />
             </div>
           </div>
-          <div>
-            <div style={{ ...labelStyle, marginBottom: 8 }}>Reminder days</div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {DAY_LABELS.map((label, day) => (
-                <label
-                  key={label}
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Expenses — payment methods</SectionTitle>
+          <div style={fieldStyle}>
+            <label style={labelStyle}>Comma-separated labels</label>
+            <input
+              value={draft.payment_methods.join(', ')}
+              onChange={(e) =>
+                setDraft((d) => ({
+                  ...d,
+                  payment_methods: e.target.value.split(',').map((x) => x.trim()),
+                }))
+              }
+            />
+          </div>
+        </Card>
+        </>
+      )}
+
+      {tab === 'trackers' && (
+        <>
+        <Card style={{ marginBottom: '1rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: 10 }}>
+            <SectionTitle style={{ marginBottom: 0 }}>Personal trackers</SectionTitle>
+            <Btn variant="ghost" size="sm" onClick={() => addTracker()} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Plus size={16} /> Add tracker
+            </Btn>
+          </div>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
+            Optional habit trackers — gym, reading, meditation, or anything you want. Link a budget line to
+            auto-count matching expenses. Only enabled trackers appear in the nav.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
+            {TRACKER_PRESETS.map((preset) => (
+              <Btn key={preset.label} variant="ghost" size="sm" onClick={() => addTracker(preset)}>
+                + {preset.label}
+              </Btn>
+            ))}
+          </div>
+          {(draft.trackers || []).length === 0 ? (
+            <p style={{ fontSize: 13, color: 'var(--muted)' }}>No trackers yet — add one above or use a quick preset.</p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {(draft.trackers || []).map((tracker, i) => (
+                <div
+                  key={tracker.id || i}
                   style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontSize: 13,
-                    padding: '6px 10px',
-                    borderRadius: 999,
-                    border: '1px solid var(--border)',
-                    background: (draft.tracking_reminders?.days || []).includes(day) ? 'var(--accent-dim)' : 'transparent',
-                    cursor: draft.tracking_reminders?.enabled ? 'pointer' : 'not-allowed',
-                    opacity: draft.tracking_reminders?.enabled ? 1 : 0.55,
+                    padding: '14px 0',
+                    borderTop: i > 0 ? '1px solid var(--border)' : 'none',
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    checked={(draft.tracking_reminders?.days || []).includes(day)}
-                    onChange={() => toggleReminderDay(day)}
-                    disabled={!draft.tracking_reminders?.enabled}
-                    style={{ accentColor: 'var(--accent)' }}
-                  />
-                  {label}
-                </label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 10 }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, cursor: 'pointer' }}>
+                      <input
+                        type="checkbox"
+                        checked={tracker.enabled !== false}
+                        onChange={(e) => updateTracker(i, 'enabled', e.target.checked)}
+                      />
+                      Enabled
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => removeTracker(i)}
+                      style={{ background: 'none', color: 'var(--muted)', padding: 6 }}
+                      aria-label="Remove tracker"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Label</label>
+                      <input value={tracker.label} onChange={(e) => updateTracker(i, 'label', e.target.value)} />
+                    </div>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Icon</label>
+                      <select value={tracker.icon} onChange={(e) => updateTracker(i, 'icon', e.target.value)}>
+                        {TRACKER_ICON_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Budget line</label>
+                      <select
+                        value={tracker.budget_category}
+                        onChange={(e) => updateTracker(i, 'budget_category', e.target.value)}
+                      >
+                        <option value="">— none —</option>
+                        {draft.budget.map((b) => (
+                          <option key={b.category} value={b.category}>
+                            {b.category}
+                          </option>
+                        ))}
+                      </select>
+                      <span style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4, display: 'block' }}>
+                        Expenses in this category count toward the tracker.
+                      </span>
+                    </div>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Cost per log (0 = free)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={tracker.unit_cost}
+                        onChange={(e) => updateTracker(i, 'unit_cost', e.target.value)}
+                      />
+                    </div>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Target per week</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={tracker.target_per_week}
+                        onChange={(e) => updateTracker(i, 'target_per_week', e.target.value)}
+                      />
+                    </div>
+                    <div style={fieldStyle}>
+                      <label style={labelStyle}>Unit label</label>
+                      <input
+                        value={tracker.unit_label}
+                        onChange={(e) => updateTracker(i, 'unit_label', e.target.value)}
+                        placeholder="session, class, day…"
+                      />
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-            <Btn
-              variant="ghost"
-              size="sm"
-              onClick={() => void handleEnableNotifications()}
-              disabled={!notificationsSupported()}
-            >
-              Allow browser notifications
-            </Btn>
-            <span style={{ fontSize: 12, color: 'var(--muted)' }}>
-              Status:{' '}
-              <strong style={{ color: 'var(--text)' }}>
-                {!notificationsSupported()
-                  ? 'Not supported'
-                  : notifPermission === 'granted'
-                    ? 'Allowed'
-                    : notifPermission === 'denied'
-                      ? 'Blocked'
-                      : 'Not asked yet'}
-              </strong>
-            </span>
-          </div>
-        </div>
-      </Card>
-
-      <Card style={{ marginBottom: '1rem' }}>
-        <SectionTitle>Google Sheets sync</SectionTitle>
-        <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-          Link a public Google Sheet to import expenses automatically. When you edit the sheet, this app refreshes on the
-          interval below. Share the sheet as <strong>Anyone with the link can view</strong>, or publish it to the web.
-        </p>
-        <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14, fontFamily: 'monospace' }}>
-          date,category,description,amount,payment_method
-          <br />
-          {getCurrentMonth()}-15,Groceries,Coffee,12000,Card
-        </p>
-        <div style={{ display: 'grid', gap: 14 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
-            <input
-              type="checkbox"
-              checked={Boolean(draft.sheet_sync_enabled)}
-              onChange={(e) => setDraft((d) => ({ ...d, sheet_sync_enabled: e.target.checked }))}
-            />
-            Enable live sheet sync
-          </label>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>Google Sheets URL</label>
-            <input
-              type="url"
-              value={draft.sheet_sync_url}
-              onChange={(e) => setDraft((d) => ({ ...d, sheet_sync_url: e.target.value }))}
-              placeholder="https://docs.google.com/spreadsheets/d/..."
-            />
-          </div>
-          <div style={fieldStyle}>
-            <label style={labelStyle}>Refresh interval</label>
-            <select
-              value={draft.sheet_sync_interval_seconds}
-              onChange={(e) =>
-                setDraft((d) => ({ ...d, sheet_sync_interval_seconds: Number(e.target.value) }))
-              }
-            >
-              {SHEET_INTERVALS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div
-            style={{
-              fontSize: 13,
-              color: settings.sheet_sync_last_error ? 'var(--amber)' : 'var(--muted)',
-              lineHeight: 1.5,
-            }}
-          >
+          )}
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Tracking reminders</SectionTitle>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
+            Get a gentle nudge when you haven&apos;t logged an expense today. Browser notifications fire at your chosen
+            time while the app is open, or the next time you open it. You&apos;ll also see a banner on the Dashboard.
+          </p>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(draft.tracking_reminders?.enabled)}
+                onChange={(e) => updateTrackingReminders({ enabled: e.target.checked })}
+              />
+              Remind me to log expenses
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
+              <div style={fieldStyle}>
+                <label style={labelStyle}>Reminder time</label>
+                <input
+                  type="time"
+                  value={draft.tracking_reminders?.time || '20:00'}
+                  onChange={(e) => updateTrackingReminders({ time: e.target.value })}
+                  disabled={!draft.tracking_reminders?.enabled}
+                />
+              </div>
+            </div>
             <div>
-              Last sync: <strong style={{ color: 'var(--text)' }}>{lastSyncLabel}</strong>
-              {settings.sheet_sync_last_count > 0 && (
-                <span> · {settings.sheet_sync_last_count} expense(s)</span>
-              )}
+              <div style={{ ...labelStyle, marginBottom: 8 }}>Reminder days</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {DAY_LABELS.map((label, day) => (
+                  <label
+                    key={label}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: 13,
+                      padding: '6px 10px',
+                      borderRadius: 999,
+                      border: '1px solid var(--border)',
+                      background: (draft.tracking_reminders?.days || []).includes(day) ? 'var(--accent-dim)' : 'transparent',
+                      cursor: draft.tracking_reminders?.enabled ? 'pointer' : 'not-allowed',
+                      opacity: draft.tracking_reminders?.enabled ? 1 : 0.55,
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={(draft.tracking_reminders?.days || []).includes(day)}
+                      onChange={() => toggleReminderDay(day)}
+                      disabled={!draft.tracking_reminders?.enabled}
+                      style={{ accentColor: 'var(--accent)' }}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
             </div>
-            {settings.sheet_sync_last_error && <div>{settings.sheet_sync_last_error}</div>}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <Btn
+                variant="ghost"
+                size="sm"
+                onClick={() => void handleEnableNotifications()}
+                disabled={!notificationsSupported()}
+              >
+                Allow browser notifications
+              </Btn>
+              <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+                Status:{' '}
+                <strong style={{ color: 'var(--text)' }}>
+                  {!notificationsSupported()
+                    ? 'Not supported'
+                    : notifPermission === 'granted'
+                      ? 'Allowed'
+                      : notifPermission === 'denied'
+                        ? 'Blocked'
+                        : 'Not asked yet'}
+                </strong>
+              </span>
+            </div>
           </div>
-          <Btn
-            variant="ghost"
-            onClick={() => void handleSyncNow()}
-            disabled={syncing || saving}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, width: 'fit-content' }}
-          >
-            <RefreshCw size={16} className={syncing ? 'spin-icon' : undefined} />
-            {syncing ? 'Syncing…' : 'Sync now'}
-          </Btn>
-        </div>
-      </Card>
+        </Card>
+        </>
+      )}
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <SectionTitle>Investment goals (3)</SectionTitle>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {draft.investment_goals.map((g, i) => (
+      {tab === 'sync' && (
+        <>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Google Sheets sync</SectionTitle>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
+            Link a public Google Sheet to import expenses automatically. When you edit the sheet, this app refreshes on the
+            interval below. Share the sheet as <strong>Anyone with the link can view</strong>, or publish it to the web.
+          </p>
+          <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14, fontFamily: 'monospace' }}>
+            date,category,description,amount,payment_method
+            <br />
+            {getCurrentMonth()}-15,Groceries,Coffee,12000,Card
+          </p>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={Boolean(draft.sheet_sync_enabled)}
+                onChange={(e) => setDraft((d) => ({ ...d, sheet_sync_enabled: e.target.checked }))}
+              />
+              Enable live sheet sync
+            </label>
+            <div style={fieldStyle}>
+              <label style={labelStyle}>Google Sheets URL</label>
+              <input
+                type="url"
+                value={draft.sheet_sync_url}
+                onChange={(e) => setDraft((d) => ({ ...d, sheet_sync_url: e.target.value }))}
+                placeholder="https://docs.google.com/spreadsheets/d/..."
+              />
+            </div>
+            <div style={fieldStyle}>
+              <label style={labelStyle}>Refresh interval</label>
+              <select
+                value={draft.sheet_sync_interval_seconds}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, sheet_sync_interval_seconds: Number(e.target.value) }))
+                }
+              >
+                {SHEET_INTERVALS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             <div
-              key={i}
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-                gap: 12,
-                padding: '12px 0',
-                borderTop: i > 0 ? '1px solid var(--border)' : 'none',
+                fontSize: 13,
+                color: settings.sheet_sync_last_error ? 'var(--amber)' : 'var(--muted)',
+                lineHeight: 1.5,
               }}
             >
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Label</label>
-                <input value={g.label} onChange={(e) => updateGoal(i, 'label', e.target.value)} />
+              <div>
+                Last sync: <strong style={{ color: 'var(--text)' }}>{lastSyncLabel}</strong>
+                {settings.sheet_sync_last_count > 0 && (
+                  <span> · {settings.sheet_sync_last_count} expense(s)</span>
+                )}
               </div>
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Target amount</label>
-                <input type="number" value={g.target} onChange={(e) => updateGoal(i, 'target', e.target.value)} />
-              </div>
-              <div style={fieldStyle}>
-                <label style={labelStyle}>Years</label>
-                <input type="number" min={1} value={g.years} onChange={(e) => updateGoal(i, 'years', e.target.value)} />
-              </div>
+              {settings.sheet_sync_last_error && <div>{settings.sheet_sync_last_error}</div>}
             </div>
-          ))}
-        </div>
-      </Card>
+            <Btn
+              variant="ghost"
+              onClick={() => void handleSyncNow()}
+              disabled={syncing || saving}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, width: 'fit-content' }}
+            >
+              <RefreshCw size={16} className={syncing ? 'spin-icon' : undefined} />
+              {syncing ? 'Syncing…' : 'Sync now'}
+            </Btn>
+          </div>
+        </Card>
+        </>
+      )}
+
 
       <div className={dirty ? 'settings-savebar settings-savebar-dirty' : 'settings-savebar'}>
         <div className="settings-savebar-status" role="status">
@@ -843,7 +891,7 @@ export default function Settings() {
         </div>
       </div>
 
-      <DeleteAccountCard />
+      {tab === 'account' && <DeleteAccountCard />}
     </div>
   )
 }

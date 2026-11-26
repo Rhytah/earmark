@@ -267,6 +267,16 @@ export function useIncome(month = getCurrentMonth()) {
     return { data: data?.[0] ?? null, error }
   }
 
+  const updateIncome = async (id, patch) => {
+    const { data, error } = await supabase.from('income_entries').update(patch).eq('id', id).select().single()
+    if (!error) {
+      // Reload: the date may have moved the entry to another month.
+      await fetch()
+      dispatchIncomeChanged()
+    }
+    return { data, error }
+  }
+
   const deleteIncome = async (id) => {
     const { error } = await supabase.from('income_entries').delete().eq('id', id)
     if (!error) {
@@ -276,7 +286,7 @@ export function useIncome(month = getCurrentMonth()) {
     return { error }
   }
 
-  return { entries, loading, addIncome, deleteIncome, refetch: fetch }
+  return { entries, loading, addIncome, updateIncome, deleteIncome, refetch: fetch }
 }
 
 export function useIncomeRange(startDate = null, endDate = null) {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
   Activity,
   Landmark,
@@ -7,6 +7,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Plus,
   PieChart,
   Receipt,
   Settings,
@@ -170,6 +171,29 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         aria-hidden={!mobileOpen}
       >
         {navBody}
+      </nav>
+
+      {/* Phone: thumb-reach tab bar with a central add button */}
+      <nav className="nav-tabbar" aria-label="Quick navigation">
+        <NavLink to="/" end className="nav-tab">
+          <LayoutDashboard size={20} />
+          <span>Home</span>
+        </NavLink>
+        <NavLink to="/expenses" className="nav-tab">
+          <Receipt size={20} />
+          <span>Expenses</span>
+        </NavLink>
+        <Link to="/expenses?add=1" className="nav-tab-add" aria-label="Add expense">
+          <Plus size={26} strokeWidth={2.5} />
+        </Link>
+        <NavLink to="/income" className="nav-tab">
+          <Wallet size={20} />
+          <span>Income</span>
+        </NavLink>
+        <NavLink to="/profile" className="nav-tab">
+          <Sparkles size={20} />
+          <span>Profile</span>
+        </NavLink>
       </nav>
 
       <nav className="nav-sidebar" aria-label="Main navigation">

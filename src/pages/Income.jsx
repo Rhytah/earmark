@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Trash2, Plus, X } from 'lucide-react'
+import { Pencil, Trash2, Plus, X } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
 import { useIncome } from '../lib/hooks'
@@ -19,16 +19,33 @@ function sourceColor(source, settings) {
   return 'var(--teal)'
 }
 
-function AddIncomeForm({ onAdd, onClose, sources, paymentMethods }) {
+/** Log new income, or edit `initial` when it's given. */
+function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paymentMethods }) {
+  const editing = Boolean(initial)
   const today = new Date().toISOString().split('T')[0]
-  const [form, setForm] = useState({
-    date: today,
-    source: sources[0] ?? 'Salary',
-    customSource: '',
-    description: '',
-    amount: '',
-    payment_method: paymentMethods[0] ?? 'Bank transfer',
-  })
+  const knownSource = editing && sources.includes(initial.source)
+  const [form, setForm] = useState(() =>
+    editing
+      ? {
+          date: initial.date,
+          // Sources not in the list are edited through "Other" so the original name is kept.
+          source: knownSource ? initial.source : 'Other',
+          customSource: knownSource ? '' : initial.source,
+          description: initial.description ?? '',
+          amount: String(initial.amount ?? ''),
+          payment_method: initial.payment_method,
+        }
+      : {
+          date: today,
+          source: sources[0] ?? 'Salary',
+          customSource: '',
+          description: '',
+          amount: '',
+          payment_method: paymentMethods[0] ?? 'Bank transfer',
+        },
+  )
+  const paymentOptions =
+    editing && !paymentMethods.includes(initial.payment_method) ? [initial.payment_method, ...paymentMethods] : paymentMethods
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
@@ -46,15 +63,20 @@ function AddIncomeForm({ onAdd, onClose, sources, paymentMethods }) {
       setError('Choose or enter an income source')
       return
     }
+    if (!form.date) {
+      setError('Pick a date')
+      return
+    }
     setSaving(true)
     setError('')
-    const { error: saveError } = await onAdd({
+    const fields = {
       date: form.date,
       source,
       description: form.description.trim(),
       amount,
       payment_method: form.payment_method,
-    })
+    }
+    const { error: saveError } = editing ? await onUpdate(initial.id, fields) : await onAdd(fields)
     setSaving(false)
     if (saveError) setError(saveError.message ?? 'Could not save')
     else onClose()
@@ -71,7 +93,7 @@ function AddIncomeForm({ onAdd, onClose, sources, paymentMethods }) {
     <div className="modal-backdrop" role="presentation">
       <Card className="modal-card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <span style={{ fontWeight: 700, fontSize: 16 }}>Log income</span>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>{editing ? 'Edit income' : 'Log income'}</span>
           <button type="button" onClick={onClose} style={{ background: 'none', color: 'var(--muted)', padding: 4 }}>
             <X size={18} />
           </button>
@@ -111,7 +133,7 @@ function AddIncomeForm({ onAdd, onClose, sources, paymentMethods }) {
           {field(
             'Received via',
             <select value={form.payment_method} onChange={(e) => set('payment_method', e.target.value)}>
-              {paymentMethods.map((p) => (
+              {paymentOptions.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
@@ -120,7 +142,7 @@ function AddIncomeForm({ onAdd, onClose, sources, paymentMethods }) {
           )}
           {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{error}</div>}
           <Btn onClick={() => void handleSubmit()} disabled={saving}>
-            {saving ? 'Saving…' : 'Add income'}
+            {saving ? 'Saving…' : editing ? 'Save changes' : 'Add income'}
           </Btn>
         </div>
       </Card>
@@ -128,7 +150,7 @@ function AddIncomeForm({ onAdd, onClose, sources, paymentMethods }) {
   )
 }
 
-function IncomeRow({ entry, color, onDelete, deleting }) {
+function IncomeRow({ entry, color, onDelete, onEdit, deleting }) {
   return (
     <div
       style={{
@@ -141,18 +163,26 @@ function IncomeRow({ entry, color, onDelete, deleting }) {
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
         <div style={{ width: 8, height: 8, borderRadius: 2, background: color, flexShrink: 0 }} />
-        <div style={{ minWidth: 0 }}>
+        <button type="button" className="record-row-main" onClick={() => onEdit(entry)} title="Edit income">
           <div style={{ fontWeight: 500, fontSize: 13 }}>
             {entry.description?.trim() || entry.source}
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
-            {entry.source}
-            {entry.description?.trim() ? ` · ${entry.payment_method}` : ` · ${entry.payment_method}`}
+            {entry.source} · {entry.payment_method}
           </div>
-        </div>
+        </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
         <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--green)' }}>+ UGX {fmt(entry.amount)}</span>
+        <button
+          type="button"
+          onClick={() => onEdit(entry)}
+          title="Edit income"
+          aria-label={`Edit ${entry.description?.trim() || entry.source}`}
+          className="expense-receipt-btn"
+        >
+          <Pencil size={14} />
+        </button>
         <button
           type="button"
           onClick={() => onDelete(entry)}
@@ -171,7 +201,8 @@ export default function Income() {
   const paymentMethods = settings.payment_methods?.length ? settings.payment_methods : ['Bank transfer']
   const sources = useMemo(() => incomeSourceOptions(settings), [settings])
   const [month, setMonth] = useState(getCurrentMonth())
-  const { entries, loading, addIncome, deleteIncome } = useIncome(month)
+  const { entries, loading, addIncome, updateIncome, deleteIncome } = useIncome(month)
+  const [editingEntry, setEditingEntry] = useState(null)
   const [showForm, setShowForm] = useState(false)
   const [deleting, setDeleting] = useState(null)
 
@@ -184,6 +215,8 @@ export default function Income() {
   }, {})
 
   const handleDelete = async (entry) => {
+    const label = entry.description?.trim() || entry.source
+    if (!window.confirm(`Delete "${label}" (UGX ${fmt(entry.amount)})?`)) return
     setDeleting(entry.id)
     await deleteIncome(entry.id)
     setDeleting(null)
@@ -232,6 +265,17 @@ export default function Income() {
         />
       )}
 
+      {editingEntry && (
+        <AddIncomeForm
+          key={editingEntry.id}
+          initial={editingEntry}
+          onUpdate={updateIncome}
+          onClose={() => setEditingEntry(null)}
+          sources={sources}
+          paymentMethods={paymentMethods}
+        />
+      )}
+
       {loading ? (
         <Spinner />
       ) : entries.length === 0 ? (
@@ -265,6 +309,7 @@ export default function Income() {
                         color={sourceColor(entry.source, settings)}
                         deleting={deleting}
                         onDelete={handleDelete}
+                        onEdit={setEditingEntry}
                       />
                     </div>
                   ))}

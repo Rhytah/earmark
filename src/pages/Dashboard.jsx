@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
-import { Camera, PieChart, Plus, Wallet } from 'lucide-react'
+import { Camera, ChevronRight, PieChart, Plus, Wallet } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
+import { useAuth } from '../context/useAuth'
+import { displayNameOf } from '../lib/userDisplay'
+import { useCountUp } from '../lib/useCountUp'
 import { useExpenses, useIncome, useInvestments, useTrackerLogsBatch, useExpensesHistory } from '../lib/hooks'
 import { budgetLineAmount, fmt, getCurrentMonth } from '../lib/constants'
 import { monthIncomeView } from '../lib/income'
@@ -36,6 +39,63 @@ const CustomTooltip = ({ active, payload, label }) => {
   )
 }
 
+const compactFmt = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 })
+
+function greetingFor(date = new Date()) {
+  const h = date.getHours()
+  if (h < 5) return 'Up late'
+  if (h < 12) return 'Good morning'
+  if (h < 17) return 'Good afternoon'
+  return 'Good evening'
+}
+
+/** One-line read on the month: pace of spending vs. how far through the month we are. */
+function monthMood({ month, used, income, remaining }) {
+  const [y, m] = month.split('-').map(Number)
+  const now = new Date()
+  const isCurrent = now.getFullYear() === y && now.getMonth() + 1 === m
+  const label = new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'long' })
+  if (!income) return { emoji: '👋', text: `Add your income in Settings to see how ${label} is going.` }
+  if (remaining < 0) return { emoji: '😬', text: `You've spent more than you earned in ${label}.` }
+  const usedPct = used / income
+  if (!isCurrent) {
+    return usedPct <= 0.9
+      ? { emoji: '🎉', text: `${label} closed with ${Math.round((1 - usedPct) * 100)}% of income left.` }
+      : { emoji: '👀', text: `${label} was tight — ${Math.round(usedPct * 100)}% of income used.` }
+  }
+  const pace = now.getDate() / new Date(y, m, 0).getDate()
+  if (usedPct < pace - 0.1) return { emoji: '🎉', text: `Ahead of pace — ${label} is ${Math.round(pace * 100)}% done, you've used ${Math.round(usedPct * 100)}%.` }
+  if (usedPct <= pace + 0.1) return { emoji: '👍', text: `Right on pace for ${label}.` }
+  return { emoji: '⚠️', text: `Spending faster than the month — ${Math.round(usedPct * 100)}% used with ${Math.round((1 - pace) * 100)}% of ${label} to go.` }
+}
+
+function UsageRing({ pct }) {
+  const clamped = Math.max(0, Math.min(100, pct))
+  const r = 42
+  const c = 2 * Math.PI * r
+  const color = pct > 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--green)'
+  return (
+    <div className="usage-ring" role="img" aria-label={`${Math.round(pct)}% of income used`}>
+      <svg viewBox="0 0 100 100" width="104" height="104">
+        <circle cx="50" cy="50" r={r} className="usage-ring-track" />
+        <circle
+          cx="50"
+          cy="50"
+          r={r}
+          className="usage-ring-fill"
+          stroke={color}
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - clamped / 100)}
+        />
+      </svg>
+      <div className="usage-ring-label">
+        <strong>{Math.round(pct)}%</strong>
+        <span>used</span>
+      </div>
+    </div>
+  )
+}
+
 /** Neutral bar colour for budget targets — readable in light and dark themes. */
 const BUDGET_BAR = '#94a3b866'
 
@@ -53,6 +113,8 @@ function useIsNarrow(query = '(max-width: 640px)') {
 export default function Dashboard() {
   const { settings } = useAppSettings()
   const isNarrow = useIsNarrow()
+  const { user } = useAuth()
+  const firstName = (displayNameOf(user) || String(user?.email || '').split('@')[0] || '').split(' ')[0]
   const { budget } = settings
   const [month, setMonth] = useState(getCurrentMonth())
   const { entries: incomeEntries } = useIncome(month)
@@ -148,6 +210,11 @@ export default function Dashboard() {
     .filter((t) => t.tx_type === 'buy' || t.tx_type === 'deposit')
     .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
   const incomeUsed = totalSpend + investedThisMonth
+  const usedPct = monthlyIncome > 0 ? (incomeUsed / monthlyIncome) * 100 : 0
+  const animatedRemaining = useCountUp(remaining)
+  // Stat tiles are narrow on phones; use 3.45M-style amounts there.
+  const money = (n) => (isNarrow ? compactFmt.format(n) : fmt(n))
+  const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
 
   const spendingProfile = useMemo(
     () => buildSpendingProfile(profileExpenses, { salary: monthlyIncome, budget }),
@@ -160,8 +227,13 @@ export default function Dashboard() {
     <div className="page">
       <header className="page-header">
         <div>
-          <h1 className="page-title">Dashboard</h1>
-          <p className="page-subtitle">Your money at a glance</p>
+          <h1 className="page-title">
+            {greetingFor()}
+            {firstName ? `, ${firstName}` : ''} <span className="wave" aria-hidden>👋</span>
+          </h1>
+          <p className="page-subtitle">
+            {mood.emoji} {mood.text}
+          </p>
         </div>
         <div className="page-header-actions">
           <MonthPicker value={month} onChange={setMonth} />
@@ -172,61 +244,57 @@ export default function Dashboard() {
 
       <Card className="dashboard-hero">
         <div className="dashboard-hero-top">
-          <div>
-            <div className="dashboard-hero-label">Remaining this month</div>
+          <div className="dashboard-hero-main">
+            <div className="dashboard-hero-label">{remaining < 0 ? 'Over your income by' : 'Left to spend'}</div>
             <div
               className="dashboard-hero-amount"
               style={{ color: remaining < 0 ? 'var(--red)' : 'var(--green)' }}
             >
-              UGX {fmt(remaining)}
+              UGX {fmt(Math.abs(animatedRemaining))}
             </div>
             <div className="dashboard-hero-meta">
-              {remaining < 0
-                ? `Spent UGX ${fmt(Math.abs(remaining))} more than your income`
-                : `${monthlyIncome > 0 ? Math.round((incomeUsed / monthlyIncome) * 100) : 0}% of income used`}
+              UGX {fmt(incomeUsed)} used of UGX {fmt(monthlyIncome)} income
             </div>
           </div>
-          <div className="dashboard-hero-stats">
-            <div className="dashboard-hero-stat">
-              <span>Income</span>
-              <strong>UGX {fmt(income.hasLogged ? income.logged : income.total)}</strong>
-              <small>{income.hasLogged ? 'logged' : 'expected'}</small>
-            </div>
-            <div className="dashboard-hero-stat">
-              <span>Spent</span>
-              <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>
-                UGX {fmt(totalSpend)}
-              </strong>
-            </div>
-            <div className="dashboard-hero-stat">
-              <span>Invested</span>
-              <strong style={{ color: 'var(--accent)' }}>UGX {fmt(investedThisMonth)}</strong>
-            </div>
-          </div>
+          <UsageRing pct={usedPct} />
         </div>
-        <ProgressBar value={incomeUsed} max={monthlyIncome || 1} color="var(--accent)" height={8} />
-        <div className="dashboard-hero-foot">
-          <span>UGX {fmt(incomeUsed)} used</span>
-          <span>of UGX {fmt(monthlyIncome)} income</span>
+        <div className="dashboard-hero-stats">
+          <Link to="/income" className="dashboard-hero-stat">
+            <span>Income</span>
+            <strong>UGX {money(income.hasLogged ? income.logged : income.total)}</strong>
+            <small>{income.hasLogged ? 'logged' : 'expected'}</small>
+          </Link>
+          <Link to="/expenses" className="dashboard-hero-stat">
+            <span>Spent</span>
+            <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>
+              UGX {money(totalSpend)}
+            </strong>
+            <small>{expenses.length} expense{expenses.length === 1 ? '' : 's'}</small>
+          </Link>
+          <Link to="/investments" className="dashboard-hero-stat">
+            <span>Invested</span>
+            <strong style={{ color: 'var(--accent)' }}>UGX {money(investedThisMonth)}</strong>
+            <small>this month</small>
+          </Link>
         </div>
       </Card>
 
       <div className="dashboard-quick-actions">
-        <Link to="/expenses" className="dashboard-quick-action">
-          <Plus size={18} />
+        <Link to="/expenses?add=1" className="dashboard-quick-action" style={{ '--qa': 'var(--accent)' }}>
+          <span className="dashboard-quick-icon"><Plus size={18} /></span>
           <span>Add expense</span>
         </Link>
-        <Link to="/income" className="dashboard-quick-action">
-          <Wallet size={18} />
+        <Link to="/income" className="dashboard-quick-action" style={{ '--qa': 'var(--green)' }}>
+          <span className="dashboard-quick-icon"><Wallet size={18} /></span>
           <span>Log income</span>
         </Link>
-        <Link to="/reports" className="dashboard-quick-action">
-          <PieChart size={18} />
-          <span>Reports</span>
-        </Link>
-        <Link to="/expenses?scan=1" className="dashboard-quick-action">
-          <Camera size={18} />
+        <Link to="/expenses?scan=1" className="dashboard-quick-action" style={{ '--qa': 'var(--purple)' }}>
+          <span className="dashboard-quick-icon"><Camera size={18} /></span>
           <span>Scan receipt</span>
+        </Link>
+        <Link to="/reports" className="dashboard-quick-action" style={{ '--qa': 'var(--amber)' }}>
+          <span className="dashboard-quick-icon"><PieChart size={18} /></span>
+          <span>Reports</span>
         </Link>
       </div>
 
@@ -250,7 +318,7 @@ export default function Dashboard() {
                 {offBudget.categories.length > 5 && ` and ${offBudget.categories.length - 5} more`})
               </>
             )}
-            . Add {offBudget.categories.length === 1 ? 'it' : 'them'} in <strong>Settings → Budget</strong>
+            . Add {offBudget.categories.length === 1 ? 'it' : 'them'} in <Link to="/settings#budget" className="inline-link">Settings → Budget</Link>
             {offBudget.other > 0 && ', or change the category on those expenses'}
             {offBudget.sheet > 0 && (
               <>
@@ -379,14 +447,20 @@ export default function Dashboard() {
 
       {/* Category breakdown */}
       <Card>
-        <SectionTitle>Category breakdown</SectionTitle>
+        <SectionTitle style={{ marginBottom: 4 }}>Category breakdown</SectionTitle>
+        <p className="chart-caption">Tap a category to see its expenses.</p>
         {loading ? <Spinner /> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             {byCategory.map((cat) => {
               const unbudgeted = cat.type === 'unbudgeted'
               const over = !unbudgeted && cat.actual > cat.amount
               return (
-                <div key={cat.category}>
+                <Link
+                  key={cat.category}
+                  className="breakdown-row"
+                  to={unbudgeted ? `/expenses?month=${month}` : `/expenses?category=${encodeURIComponent(cat.category)}&month=${month}`}
+                  title={`See ${cat.category} expenses`}
+                >
                   <div className="breakdown-row-head">
                     <div className="breakdown-row-name">
                       <span className="breakdown-row-dot" style={{ background: cat.color }} />
@@ -413,7 +487,8 @@ export default function Dashboard() {
                   {cat.fromInvestments > 0 && (
                     <div className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</div>
                   )}
-                </div>
+                  <ChevronRight size={14} className="breakdown-row-chevron" aria-hidden />
+                </Link>
               )
             })}
           </div>
