@@ -3662,3 +3662,377 @@ select option { background: var(--surface-solid); }
   font-weight: 700;
   margin-bottom: 0.6rem;
 }
+
+/* ── Google Sheets template gallery ────────────────────────────────────── */
+.tpl-details {
+  margin-bottom: 14px;
+}
+.tpl-details > summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 12px;
+}
+.tpl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.tpl-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid var(--border2);
+  background: var(--surface-solid);
+  overflow: hidden;
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), border-color 0.2s var(--ease);
+}
+.tpl-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--tpl);
+  box-shadow: 0 14px 30px color-mix(in srgb, var(--tpl) 18%, transparent);
+}
+.tpl-mini {
+  padding: 12px 12px 10px;
+  background: color-mix(in srgb, var(--tpl) 7%, var(--surface2));
+  border-bottom: 1px solid var(--border);
+}
+.tpl-mini-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.tpl-mini-tabs span {
+  width: 22px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--border2);
+  border: 1px solid transparent;
+}
+.tpl-mini-grid {
+  display: grid;
+  gap: 2px;
+  background: var(--surface-solid);
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: 0 1px 0 var(--border);
+}
+.tpl-mini-grid i {
+  height: 7px;
+  border-radius: 2px;
+  outline: 1px solid var(--border);
+}
+.tpl-mini-grid i.tpl-mini-head {
+  height: 9px;
+  outline: none;
+}
+.tpl-mini-bars {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.tpl-mini-bars b {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--border2);
+  overflow: hidden;
+}
+.tpl-mini-bars em {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transform-origin: left;
+  animation: bar-grow 0.9s var(--ease) both;
+}
+.tpl-card-body {
+  padding: 12px 14px 4px;
+  flex: 1;
+}
+.tpl-card-body strong {
+  display: block;
+  font-size: 0.95rem;
+}
+.tpl-card-tagline {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--tpl);
+  margin: 2px 0 6px;
+}
+.tpl-card-body p {
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.tpl-card-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 10px 14px 14px;
+  padding: 0.55rem 0.9rem;
+  border-radius: var(--radius-pill);
+  border: none;
+  background: var(--tpl);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.15s var(--ease), opacity 0.15s;
+}
+.tpl-card-btn:hover {
+  transform: translateY(-1px);
+}
+.tpl-card-btn:active {
+  transform: scale(0.97);
+}
+.tpl-card-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.tpl-personal {
+  font-size: 0.8125rem;
+  color: var(--muted);
+  margin: 12px 0;
+}
+.tpl-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px;
+}
+.tpl-steps li {
+  display: flex;
+  gap: 10px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--muted);
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface2);
+}
+.tpl-steps li > span {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+.tpl-steps strong {
+  display: block;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+.tpl-steps a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tpl-csv-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Template cards: preview + download side by side */
+.tpl-card-actions {
+  display: flex;
+  gap: 8px;
+  margin: 10px 14px 14px;
+}
+.tpl-card-actions .tpl-card-btn {
+  margin: 0;
+  flex: 1;
+}
+.tpl-card-btn-ghost {
+  background: transparent;
+  color: var(--tpl);
+  border: 1.5px solid var(--tpl);
+}
+
+/* ── Template preview: a spreadsheet-like window ───────────────────────── */
+.xl-backdrop {
+  z-index: 260;
+}
+.xl-window {
+  width: min(980px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  color: #111827;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+  animation: rise-in 0.3s var(--ease) both;
+}
+.xl-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e5e7eb;
+}
+.xl-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xl-file-icon {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #0f9d58;
+  color: #fff;
+  font-size: 14px;
+  flex: none;
+}
+.xl-badge {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--tpl) 14%, white);
+  color: var(--tpl);
+}
+.xl-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.xl-download {
+  margin: 0;
+}
+.xl-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: #6b7280;
+  cursor: pointer;
+}
+.xl-close:hover {
+  background: #eef2f7;
+}
+.xl-note {
+  font-size: 0.75rem;
+  color: #6b7280;
+  padding: 6px 14px;
+  background: #fffbeb;
+  border-bottom: 1px solid #fde68a;
+}
+.xl-grid-wrap {
+  flex: 1;
+  overflow: auto;
+  background: #ffffff;
+}
+.xl-grid {
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 12.5px;
+}
+.xl-grid th,
+.xl-grid td {
+  border: 1px solid #e5e7eb;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xl-grid .xl-corner,
+.xl-grid .xl-col,
+.xl-grid .xl-rownum {
+  background: #f8f9fa;
+  color: #5f6368;
+  font-weight: 500;
+  font-size: 11px;
+  text-align: center;
+}
+.xl-grid .xl-col {
+  height: 22px;
+}
+.xl-grid .xl-rownum {
+  width: 40px;
+  min-width: 40px;
+}
+.xl-grid td.xl-head {
+  padding-left: 10px;
+  letter-spacing: 0.01em;
+}
+.xl-grid td.xl-dropdown {
+  position: relative;
+  padding-right: 20px;
+}
+.xl-grid td.xl-dropdown::after {
+  content: '▾';
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9ca3af;
+  font-size: 10px;
+}
+.xl-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 0 10px;
+  background: #f1f3f4;
+  border-top: 1px solid #e5e7eb;
+  overflow-x: auto;
+}
+.xl-tab {
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 8px 14px;
+  border: none;
+  border-top: 3px solid transparent;
+  background: transparent;
+  color: #5f6368;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.xl-tab.active {
+  background: #ffffff;
+  color: #111827;
+}
+@media (max-width: 600px) {
+  .xl-window {
+    width: 100vw;
+    max-height: 100dvh;
+    height: 100dvh;
+    border-radius: 0;
+  }
+  .xl-backdrop {
+    padding: 0 !important;
+  }
+}

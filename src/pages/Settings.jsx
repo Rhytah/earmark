@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
-import { DEFAULT_APP_SETTINGS, fmt, getCurrentMonth } from '../lib/constants'
+import { DEFAULT_APP_SETTINGS, fmt } from '../lib/constants'
 import { syncExpensesFromSheet } from '../lib/googleSheetSync'
 import {
   TRACKER_ICON_OPTIONS,
@@ -13,6 +13,7 @@ import {
 } from '../lib/trackers'
 import { Btn, Card, SectionTitle, Spinner } from '../components/UI'
 import DeleteAccountCard from '../components/DeleteAccountCard'
+import SheetTemplateGallery from '../components/SheetTemplateGallery'
 import { useToast } from '../context/toastContext'
 
 const SETTINGS_TABS = [
@@ -801,11 +802,10 @@ export default function Settings() {
             Already keep your spending in Google Sheets? Connect it and Earmark keeps up as you edit. The sheet needs
             to be shared as <strong>Anyone with the link can view</strong>.
           </p>
-          <p style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 14, fontFamily: 'monospace' }}>
-            date,category,description,amount,payment_method
-            <br />
-            {getCurrentMonth()}-15,Groceries,Coffee,12000,Card
-          </p>
+          <details open={!draft.sheet_sync_url} className="tpl-details">
+            <summary>Start from a ready-made template</summary>
+            <SheetTemplateGallery />
+          </details>
           <div style={{ display: 'grid', gap: 14 }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
               <input

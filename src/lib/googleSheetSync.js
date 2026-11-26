@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { parseExpensePaste } from './ledgerPaste'
+import { MONTH_TABS, TEMPLATE_MARKER } from './sheetTemplates'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseKey =
@@ -220,9 +221,86 @@ async function fetchSheetCsv(sheetInput) {
   )
 }
 
-function rowKey(lineNum, row) {
+function rowKey(lineNum, row, tab = '') {
   const payload = [lineNum, row.date, row.category, row.description, row.amount, row.payment_method].join('|')
-  return `sheet:${payload}`
+  return tab ? `sheet:${tab}:${payload}` : `sheet:${payload}`
+}
+
+/* ── Earmark templates: Overview + one tab per month ─────────────────── */
+
+/** Fetch one tab by name. Not available for "publish to web" links (/d/e/…). */
+async function fetchTabCsv(sheetInput, tabName) {
+  const spreadsheetId = String(sheetInput || '').match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/)?.[1]
+  if (!spreadsheetId || spreadsheetId === 'e') return null
+
+  if (googleApiKey) {
+    const res = await fetch(
+      `https://sheets.googleapis.com/v4/spreadsheets/${spreadsheetId}/values/${encodeURIComponent(tabName)}?key=${googleApiKey}`,
+    )
+    const body = await res.json()
+    if (!res.ok) throw new Error(body?.error?.message || `Could not read the ${tabName} tab.`)
+    return matrixToCsv(body.values || [])
+  }
+
+  // headers=1 stops Google guessing a multi-row header.
+  const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(tabName)}`
+  try {
+    return await fetchCsvDirect(url)
+  } catch {
+    return await fetchCsvViaEdgeFunction(url)
+  }
+}
+
+/** True when the CSV's first row looks like an expense header (has date and amount). */
+function hasExpenseHeader(csv) {
+  const first = String(csv || '').split(/\r?\n/, 1)[0].toLowerCase()
+  return /\bdate\b/.test(first) && /\bamount\b/.test(first)
+}
+
+/**
+ * Spreadsheets can show 05/11 as 5 Nov or 11 May depending on locale. On a month tab we
+ * know which month is meant, so swap day and month when only the swapped date fits.
+ */
+function alignToTabMonth(isoDate, monthIndex) {
+  const [y, m, d] = isoDate.split('-').map(Number)
+  if (m - 1 === monthIndex) return isoDate
+  if (d - 1 === monthIndex) {
+    return `${y}-${String(d).padStart(2, '0')}-${String(m).padStart(2, '0')}`
+  }
+  return isoDate
+}
+
+/**
+ * If the linked sheet is an Earmark template, read every month tab.
+ * Returns null for any other sheet, so the classic single-tab sync is used instead.
+ */
+async function readTemplateMonths(sheetInput, parseOpts) {
+  let overview
+  try {
+    overview = await fetchTabCsv(sheetInput, 'Overview')
+  } catch {
+    return null
+  }
+  // Google returns the FIRST tab when a name doesn't exist, so require the marker.
+  if (!overview || !overview.includes(TEMPLATE_MARKER)) return null
+
+  const results = await Promise.allSettled(MONTH_TABS.map((tab) => fetchTabCsv(sheetInput, tab)))
+  const valid = []
+  let invalid = 0
+  let tabsRead = 0
+  results.forEach((res, monthIndex) => {
+    if (res.status !== 'fulfilled' || !res.value || !hasExpenseHeader(res.value)) return
+    tabsRead++
+    const tab = MONTH_TABS[monthIndex]
+    const parsed = parseExpensePaste(res.value, parseOpts)
+    parsed.valid.forEach((row, i) => {
+      const fixed = { ...row, date: alignToTabMonth(row.date, monthIndex) }
+      valid.push({ ...fixed, sheet_row_key: rowKey(i + 2, fixed, tab) })
+    })
+    invalid += parsed.invalid.length
+  })
+  if (!tabsRead) throw new Error('Found your Earmark template, but none of its month tabs could be read.')
+  return { valid, invalid }
 }
 
 async function updateSyncStatus({ count, error }) {
@@ -256,30 +334,37 @@ export async function syncExpensesFromSheet(settings) {
   const paymentMethods = settings.payment_methods || []
 
   try {
-    const csv = await fetchSheetCsv(settings.sheet_sync_url)
-    const { valid, invalid } = parseExpensePaste(csv, {
-      categories,
-      paymentMethods,
-      allowUnknownCategories: true,
-    })
+    const parseOpts = { categories, paymentMethods, allowUnknownCategories: true }
+
+    // Earmark templates (Overview + month tabs) are read tab by tab; anything else
+    // falls back to reading the single linked tab.
+    let rows
+    let invalidCount
+    const monthly = await readTemplateMonths(settings.sheet_sync_url, parseOpts)
+    if (monthly) {
+      rows = monthly.valid
+      invalidCount = monthly.invalid
+    } else {
+      const csv = await fetchSheetCsv(settings.sheet_sync_url)
+      const parsed = parseExpensePaste(csv, parseOpts)
+      rows = parsed.valid.map((row, i) => ({ ...row, sheet_row_key: rowKey(i + 2, row) }))
+      invalidCount = parsed.invalid.length
+    }
+    const valid = rows
 
     // Delete + insert run in one database transaction (replace_sheet_expenses),
     // so a failed insert can't leave the user's sheet expenses wiped.
-    const rows = valid.map((row, i) => ({
-      ...row,
-      sheet_row_key: rowKey(i + 2, row),
-    }))
     const { data: insertedCount, error: syncErr } = await supabase.rpc('replace_sheet_expenses', { p_rows: rows })
     if (syncErr) throw syncErr
     if (rows.length && !insertedCount) throw new Error('Sheet rows were not saved. Try signing out and back in.')
 
     const dates = valid.map((r) => r.date).sort()
     const dateRange = dates.length ? { min: dates[0], max: dates[dates.length - 1] } : null
-    const statusError = invalid.length ? `${invalid.length} row(s) skipped (check dates, amounts, or columns).` : null
+    const statusError = invalidCount ? `${invalidCount} row(s) skipped (check dates, amounts, or columns).` : null
     await updateSyncStatus({ count: valid.length, error: statusError })
     window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
 
-    return { count: valid.length, invalid: invalid.length, error: statusError, dateRange }
+    return { count: valid.length, invalid: invalidCount, error: statusError, dateRange }
   } catch (e) {
     const msg = e?.message || 'Sheet sync failed.'
     await updateSyncStatus({ count: 0, error: msg })

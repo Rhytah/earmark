@@ -22,11 +22,11 @@ export function buildExpenseSheetTemplateCsv({ categories = [], paymentMethods =
   return [header, ...rows.map((r) => r.join(','))].join('\n')
 }
 
-export function downloadExpenseSheetTemplate(settings) {
-  const csv = buildExpenseSheetTemplateCsv({
-    categories: (settings?.budget || []).map((b) => b.category),
-    paymentMethods: settings?.payment_methods || [],
-  })
+/** Header row only: example rows in a real sheet would sync as genuine expenses. */
+export const EXPENSE_SHEET_HEADER = 'date,category,description,amount,payment_method'
+
+export function downloadExpenseSheetTemplate() {
+  const csv = `${EXPENSE_SHEET_HEADER}\n`
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')

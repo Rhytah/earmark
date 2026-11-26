@@ -205,6 +205,9 @@ export function parseExpenseCsv(csvText, { categories, paymentMethods, allowUnkn
       if (i === undefined) return ''
       return line[i] != null ? String(line[i]) : ''
     }
+    // Rows with nothing in the expense columns aren't mistakes — e.g. formatted-but-empty
+    // template rows, or rows that only hold the "this month" summary beside the table.
+    if (['date', 'category', 'description', 'amount'].every((k) => get(k).trim() === '')) continue
 
     const date = parseExpenseDate(get('date'))
     let categoryResult = matchCategory(get('category'), categories)

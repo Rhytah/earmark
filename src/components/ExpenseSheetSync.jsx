@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Download, ExternalLink, FileSpreadsheet, RefreshCw } from 'lucide-react'
+import { ChevronDown, ExternalLink, FileSpreadsheet, RefreshCw } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
 import { syncExpensesFromSheet } from '../lib/googleSheetSync'
-import { downloadExpenseSheetTemplate, buildExpenseSheetTemplateCsv } from '../lib/sheetTemplate'
+import SheetTemplateGallery from './SheetTemplateGallery'
 import { Btn, Card } from './UI'
 
 const INTERVALS = [
@@ -95,10 +95,6 @@ export default function ExpenseSheetSync() {
     ? draft.sheet_sync_url.replace('/pub?', '/edit?').split('/export')[0]
     : draft.sheet_sync_url
 
-  const templatePreview = buildExpenseSheetTemplateCsv({
-    categories: (settings.budget || []).map((b) => b.category),
-    paymentMethods: settings.payment_methods || [],
-  })
 
   return (
     <Card style={{ marginBottom: '1.25rem' }} className="sheet-sync-card">
@@ -121,36 +117,9 @@ export default function ExpenseSheetSync() {
         Keep your expenses on their own tab as one simple table, share the sheet as{' '}
         <strong>Anyone with the link can view</strong>, then paste that tab&apos;s link below.
       </p>
-      <details open={!settings.sheet_sync_url} style={{ marginBottom: 12, fontSize: 12, color: 'var(--muted)' }}>
-        <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--text)' }}>Recommended template</summary>
-        <p style={{ marginTop: 8, lineHeight: 1.5 }}>
-          Start with these column headings. Use your budget category names so everything lands in the right place.
-          Dates like 2026-06-01 work best; amounts can include commas.
-        </p>
-        <pre
-          style={{
-            marginTop: 8,
-            padding: 10,
-            background: 'var(--surface-solid)',
-            borderRadius: 'var(--radius-sm)',
-            overflow: 'auto',
-            fontSize: 11,
-            lineHeight: 1.4,
-          }}
-        >
-          {templatePreview}
-        </pre>
-        <Btn
-          variant="ghost"
-          onClick={() => downloadExpenseSheetTemplate(settings)}
-          style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
-        >
-          <Download size={14} /> Download CSV template
-        </Btn>
-        <p style={{ marginTop: 10, lineHeight: 1.5 }}>
-          In Google Sheets: <strong>File → Import → Upload</strong> the CSV, or paste the table into a new tab named{' '}
-          <em>Expenses</em>. Copy that tab&apos;s link for sync below.
-        </p>
+      <details open={!settings.sheet_sync_url} className="tpl-details">
+        <summary>Start from a ready-made template</summary>
+        <SheetTemplateGallery />
       </details>
       <div style={{ display: 'grid', gap: 12 }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
