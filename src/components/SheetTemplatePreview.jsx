@@ -16,38 +16,51 @@ const bar = (num, den) => {
   return `${'█'.repeat(f)}${'░'.repeat(BAR - f)}  ${Math.round((100 * num) / den)}%`
 }
 
-const ITEMS = [
-  ['Weekly shop', 142000],
-  ['Boda ride home', 8000],
-  ['Electricity token', 80000],
-  ['Lunch with team', 35000],
-  ['Data bundle', 25000],
-  ['Fuel', 120000],
-  ['Market run', 96000],
-  ['Rent', 600000],
+/** Sample descriptions that fit the category, so the preview reads like real life. */
+const SAMPLES = [
+  [/grocer|food|market/i, ['Weekly shop', 'Market run', 'Bread & milk']],
+  [/hous|rent|util/i, ['Rent', 'Electricity token', 'Water bill']],
+  [/transport|fuel|travel/i, ['Fuel', 'Boda ride home', 'Taxi to town']],
+  [/airtime|data|phone/i, ['Data bundle', 'Airtime top-up']],
+  [/dining|eat|misc/i, ['Lunch with team', 'Rolex & chai', 'Dinner out']],
+  [/subscri|netflix|stream/i, ['Netflix', 'Spotify', 'DStv']],
+  [/gym|fitness|sport/i, ['Gym session', 'Monthly membership']],
+  [/family|support/i, ['Support for Mum', 'School shoes']],
+  [/health|medic/i, ['Pharmacy', 'Clinic visit']],
+  [/school|fees|educ/i, ['Term fees instalment', 'Books']],
+  [/emergency|saving/i, ['Monthly transfer']],
+  [/invest/i, ['Unit trust top-up']],
 ]
+const describe = (category, i) => {
+  const hit = SAMPLES.find(([re]) => re.test(category))
+  const options = hit ? hit[1] : ['Purchase']
+  return options[i % options.length]
+}
 
 /** Deterministic sample spending for every month up to now (the real file starts empty). */
-function sampleYear({ year, categories, paymentMethods }) {
+function sampleYear({ year, budget, paymentMethods }) {
   const now = new Date()
   const lastMonth = now.getFullYear() === year ? now.getMonth() : 11
-  const byMonth = MONTH_TABS.map(() => [])
-  for (let m = 0; m <= lastMonth; m++) {
-    const count = 4 + ((m * 3) % 4)
-    for (let i = 0; i < count; i++) {
-      const [description, base] = ITEMS[(m + i * 3) % ITEMS.length]
-      const day = Math.min(28, 2 + i * 6 + (m % 3))
-      byMonth[m].push({
+  return MONTH_TABS.map((_, m) => {
+    if (m > lastMonth) return []
+    const rows = []
+    budget.forEach((b, i) => {
+      // Skip some categories some months so it looks lived-in, not uniform.
+      if ((m + i) % 3 === 2) return
+      const monthly = Number(b.amount) || 100000
+      const share = 0.55 + (((m * 7 + i * 13) % 9) / 20) // 55%–95% of the line's budget
+      const day = Math.min(28, 2 + ((i * 5 + m * 3) % 26))
+      rows.push({
         date: `${year}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
-        category: categories[(m + i) % categories.length],
-        description,
-        amount: Math.round((base * (0.8 + ((m + i) % 5) * 0.1)) / 1000) * 1000,
+        category: b.category,
+        description: describe(b.category, m + i),
+        amount: Math.round((monthly * share) / 1000) * 1000,
         payment_method: paymentMethods[(m + i) % paymentMethods.length],
         paid_by: (m + i) % 2 ? 'Partner' : 'Me',
       })
-    }
-  }
-  return byMonth
+    })
+    return rows.sort((a, b) => a.date.localeCompare(b.date))
+  })
 }
 
 /** A spreadsheet-looking grid. rows: arrays of cell objects { v, bg, color, bold, … }. */
@@ -214,11 +227,11 @@ export default function SheetTemplatePreview({ template, settings, onClose, onDo
     const m = MONTH_TABS.indexOf(tab)
     const entries = year[m]
     const cols = ['Date', 'Category', 'Description', 'Amount', 'Payment method', ...(template.paidBy ? ['Paid by'] : [])]
-    const tableW = [100, 150, 170, 96, 124, ...(template.paidBy ? [90] : [])]
+    const tableW = [92, 140, 150, 86, 112, ...(template.paidBy ? [76] : [])]
     const summary = template.categories
       ? ['Spent', 'Budget', 'Left']
       : ['']
-    widths = [...tableW, 20, 150, ...summary.map(() => 92)]
+    widths = [...tableW, 16, 140, ...summary.map(() => 84)]
     const summaryHead = template.categories ? [`${MONTH_LONG[m]} so far`, 'Spent', 'Budget', 'Left'] : [`${MONTH_LONG[m]} so far`, '']
     const summaryRows = template.categories
       ? [
