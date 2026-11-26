@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.receipt-scanner]
 verify_jwt = false
+
+[functions.storage-cleanup]
+verify_jwt = false

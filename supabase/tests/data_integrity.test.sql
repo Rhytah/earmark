@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(21);
+select plan(25);
 
 -- Two users
 insert into auth.users (id, email, aud, role)
@@ -79,6 +79,9 @@ select throws_ok(
   '42501', null, 'insurance document cannot point at another user''s file');
 select is((select count(*)::int from public.insurance_policies), 1,
   'failed insurance save left no half-saved policy');
+select is((select user_id::text from public.insurance_bonuses limit 1),
+  '11111111-1111-1111-1111-111111111111', 'insurance bonus carries its owner');
+select set_config('test.policy_id', (select id::text from public.insurance_policies limit 1), true);
 
 -- AI quota
 select ok(public.consume_ai_quota(2), 'AI quota: call 1 allowed');
@@ -99,10 +102,32 @@ select throws_ok(
     values ('11111111-1111-1111-1111-111111111111', '2026-11-01', 'Food', 10)$$,
   '42501', null, 'B cannot insert rows owned by A');
 
+select throws_ok(
+  format($$insert into public.insurance_bonuses (policy_id, bonus_type) values (%L, 'x')$$,
+         current_setting('test.policy_id')),
+  '23503', null, 'B cannot attach a bonus to A''s policy');
+select throws_ok($$select * from public.find_orphaned_storage_files()$$,
+  '42501', null, 'app users cannot call the orphan finder');
+
 -- Back to A: nothing B did had any effect
 select pg_temp.act_as('11111111-1111-1111-1111-111111111111');
 select is((select count(*)::int from public.gym_sessions) + (select count(*)::int from public.expenses where amount = 1),
   1, 'B''s update and delete did not affect A''s rows');
+
+-- ── Orphaned storage files (service-side) ──────────────────────────────────
+reset role;
+update public.expenses set receipt_path = '11111111-1111-1111-1111-111111111111/kept.jpg'
+  where description = 'A lunch';
+insert into storage.objects (bucket_id, name, created_at) values
+  ('expense-receipts', '11111111-1111-1111-1111-111111111111/kept.jpg',  now() - interval '3 days'),
+  ('expense-receipts', '11111111-1111-1111-1111-111111111111/stray.jpg', now() - interval '3 days'),
+  ('expense-receipts', '11111111-1111-1111-1111-111111111111/fresh.jpg', now()),
+  ('insurance-docs',   '11111111-1111-1111-1111-111111111111/p.pdf',     now() - interval '3 days'),
+  ('insurance-docs',   '33333333-3333-3333-3333-333333333333/gone.pdf',  now());
+select is(
+  (select string_agg(name || ':' || reason, ', ' order by name) from public.find_orphaned_storage_files()),
+  '11111111-1111-1111-1111-111111111111/stray.jpg:unreferenced, 33333333-3333-3333-3333-333333333333/gone.pdf:owner_deleted',
+  'orphan finder flags only unreferenced old files and deleted-owner files');
 
 select * from finish();
 rollback;
