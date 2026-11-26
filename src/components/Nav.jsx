@@ -20,6 +20,7 @@ import {
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { enabledTrackers, getTrackerIcon } from '../lib/trackers'
+import { displayNameOf } from '../lib/userDisplay'
 
 const coreLinks = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -36,6 +37,7 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const { settings } = useAppSettings()
   const { user, signOut } = useAuth()
   const email = user?.email ?? ''
+  const displayName = displayNameOf(user)
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -104,6 +106,11 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         )
       })}
       <div className="nav-sidebar-footer">
+        {displayName && (
+          <div className="nav-user-name" title={displayName}>
+            {displayName}
+          </div>
+        )}
         {email && (
           <div className="nav-user-email" title={email}>
             {email}

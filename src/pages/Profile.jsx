@@ -9,6 +9,7 @@ import SpendingProfileGame from '../components/SpendingProfileGame'
 import ProfileGamificationDetails from '../components/ProfileGamificationDetails'
 import SpendingProfile from '../components/SpendingProfile'
 import { Spinner } from '../components/UI'
+import ProfileIdentityCard from '../components/ProfileIdentityCard'
 
 export default function Profile() {
   const { settings } = useAppSettings()
@@ -29,9 +30,11 @@ export default function Profile() {
       <header className="page-header">
         <div>
           <h1 className="page-title">Profile</h1>
-          <p className="page-subtitle">Your spending personality, progress, and habits</p>
+          <p className="page-subtitle">Your account, spending personality, progress, and habits</p>
         </div>
       </header>
+
+      <ProfileIdentityCard />
 
       {loading ? (
         <Spinner />
