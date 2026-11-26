@@ -1,6 +1,7 @@
 // Fetches a public Google Sheet CSV export (bypasses browser CORS when needed).
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
+import { requireUser } from '../_shared/auth.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -9,6 +10,9 @@ const corsHeaders = {
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+
+  const authFailure = await requireUser(req, corsHeaders)
+  if (authFailure) return authFailure
 
   try {
     const { url } = await req.json()

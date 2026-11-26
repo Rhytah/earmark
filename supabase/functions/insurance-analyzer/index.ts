@@ -3,6 +3,7 @@
 // Returns { policies: [{ insurer, policyNumber, policyType, sumAssured, currency, bonuses: [{type, amount, year}] }] }
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
+import { requireUser } from '../_shared/auth.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -38,6 +39,9 @@ function mediaBlock(file: { name?: string; mimeType?: string; contentBase64: str
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+
+  const authFailure = await requireUser(req, corsHeaders)
+  if (authFailure) return authFailure
   try {
     const anthropicApiKey = Deno.env.get('ANTHROPIC_API_KEY')
     if (!anthropicApiKey) {

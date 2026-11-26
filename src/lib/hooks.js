@@ -60,8 +60,15 @@ export function useExpenses(month = getCurrentMonth()) {
   }
 
   const deleteExpense = async (id) => {
-    const { error } = await supabase.from('expenses').delete().eq('id', id)
-    if (!error) setExpenses(prev => prev.filter(e => e.id !== id))
+    const { data, error } = await supabase.from('expenses').delete().eq('id', id).select('receipt_path')
+    if (!error) {
+      setExpenses(prev => prev.filter(e => e.id !== id))
+      const receiptPaths = (data || []).map((r) => r.receipt_path).filter(Boolean)
+      if (receiptPaths.length) {
+        const { error: fileErr } = await supabase.storage.from('expense-receipts').remove(receiptPaths)
+        if (fileErr) console.error('[supabase receipt cleanup]', fileErr.message, fileErr)
+      }
+    }
     return { error }
   }
 
@@ -101,6 +108,9 @@ export function useTrackerLogs(trackerId, month = getCurrentMonth()) {
       .insert([{ date, month: logMonth, tracker_id: trackerId }])
       .select()
     if (!error) setLogs((prev) => [data[0], ...prev])
+    if (error?.code === '23505') {
+      return { data, error: { ...error, message: 'Already logged for this day.' } }
+    }
     return { data, error }
   }
 
@@ -357,7 +367,8 @@ export function useInvestments(month = getCurrentMonth()) {
 
   const addTransactionsBulk = async (rows) => {
     if (!rows?.length) return { data: [], error: null }
-    const { data, error } = await supabase.from('investment_transactions').insert(rows).select()
+    // Atomic import; statement lines already imported are skipped, not duplicated.
+    const { data, error } = await supabase.rpc('import_investment_transactions', { p_rows: rows })
     if (!error) await fetch()
     return { data, error }
   }
@@ -392,7 +403,8 @@ export function useInvestmentsRange(startDate = null, endDate = null) {
 
   const addTransactionsBulk = async (rows) => {
     if (!rows?.length) return { data: [], error: null }
-    const { data, error } = await supabase.from('investment_transactions').insert(rows).select()
+    // Atomic import; statement lines already imported are skipped, not duplicated.
+    const { data, error } = await supabase.rpc('import_investment_transactions', { p_rows: rows })
     if (!error) await fetch()
     return { data, error }
   }

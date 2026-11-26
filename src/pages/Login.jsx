@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
+import { authNetworkHint } from '../lib/supabase'
 import { Btn, Card } from '../components/UI'
 
 export default function Login() {
@@ -49,7 +50,7 @@ export default function Login() {
       const { error } = await resetPassword(trimmedEmail)
       setBusy(false)
       if (error) {
-        setMessage(error.message)
+        setMessage(authNetworkHint(error) || error.message)
         return
       }
       setMessageOk(true)
@@ -71,7 +72,7 @@ export default function Login() {
       const { error } = await updatePassword(password)
       setBusy(false)
       if (error) {
-        setMessage(error.message)
+        setMessage(authNetworkHint(error) || error.message)
         return
       }
       setMessageOk(true)
@@ -93,7 +94,7 @@ export default function Login() {
     setBusy(false)
 
     if (error) {
-      setMessage(error.message)
+      setMessage(authNetworkHint(error) || error.message)
       return
     }
 

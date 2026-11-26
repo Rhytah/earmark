@@ -263,25 +263,15 @@ export async function syncExpensesFromSheet(settings) {
       allowUnknownCategories: true,
     })
 
-    const { error: delErr } = await supabase.from('expenses').delete().eq('source', 'google_sheet')
-    if (delErr) throw delErr
-
-    if (valid.length) {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser()
-      if (!user) throw new Error('Sign in to sync expenses.')
-
-      const rows = valid.map((row, i) => ({
-        ...row,
-        user_id: user.id,
-        source: 'google_sheet',
-        sheet_row_key: rowKey(i + 2, row),
-      }))
-      const { data: inserted, error: insErr } = await supabase.from('expenses').insert(rows).select('id')
-      if (insErr) throw insErr
-      if (!inserted?.length) throw new Error('Sheet rows were not saved. Try signing out and back in.')
-    }
+    // Delete + insert run in one database transaction (replace_sheet_expenses),
+    // so a failed insert can't leave the user's sheet expenses wiped.
+    const rows = valid.map((row, i) => ({
+      ...row,
+      sheet_row_key: rowKey(i + 2, row),
+    }))
+    const { data: insertedCount, error: syncErr } = await supabase.rpc('replace_sheet_expenses', { p_rows: rows })
+    if (syncErr) throw syncErr
+    if (rows.length && !insertedCount) throw new Error('Sheet rows were not saved. Try signing out and back in.')
 
     const dates = valid.map((r) => r.date).sort()
     const dateRange = dates.length ? { min: dates[0], max: dates[dates.length - 1] } : null
