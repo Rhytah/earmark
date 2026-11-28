@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Pencil, Trash2, Plus, X } from 'lucide-react'
+import { Pencil, Trash2, Plus, X, MessageSquareText } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
 import { useIncome } from '../lib/hooks'
@@ -7,6 +7,7 @@ import { useToast } from '../context/toastContext'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { incomeSourceOptions, monthIncomeView } from '../lib/income'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
+import SmsImportModal from '../components/SmsImportModal'
 
 const SOURCE_COLORS = {
   Salary: '#3dbe7a',
@@ -216,6 +217,7 @@ export default function Income() {
     return result
   }
   const [showForm, setShowForm] = useState(false)
+  const [showSms, setShowSms] = useState(false)
   const [deleting, setDeleting] = useState(null)
 
   const incomeView = useMemo(() => monthIncomeView(settings, entries), [settings, entries])
@@ -275,8 +277,13 @@ export default function Income() {
           <Btn onClick={() => setShowForm(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
             <Plus size={15} /> Add
           </Btn>
+          <Btn variant="ghost" onClick={() => setShowSms(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            <MessageSquareText size={15} /> Messages
+          </Btn>
         </div>
       </header>
+
+      {showSms && <SmsImportModal onClose={() => setShowSms(false)} />}
 
       {incomeView.total > 0 && (
         <Card style={{ marginBottom: '1rem' }}>

@@ -1,6 +1,6 @@
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil } from 'lucide-react'
+import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil, MessageSquareText } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useExpenses } from '../lib/hooks'
 import { parseExpensePasteMode } from '../lib/ledgerPaste'
@@ -14,6 +14,7 @@ import { fmt, getCurrentMonth } from '../lib/constants'
 import ExpenseSheetSync from '../components/ExpenseSheetSync'
 import { useToast } from '../context/toastContext'
 import ScanReceiptModal from '../components/ScanReceiptModal'
+import SmsImportModal from '../components/SmsImportModal'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
 
@@ -464,14 +465,16 @@ export default function Expenses() {
   const [editingExpense, setEditingExpense] = useState(null)
   const [showScan, setShowScan] = useState(false)
   const [showCsv, setShowCsv] = useState(false)
+  const [showSms, setShowSms] = useState(false)
   const [deleting, setDeleting] = useState(null)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
-    // Deep links: /expenses?add=1, ?scan=1, ?category=Groceries&month=2026-11
+    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11
     if (![...searchParams.keys()].length) return
     if (searchParams.get('scan') === '1') setShowScan(true)
+    if (searchParams.get('sms') === '1') setShowSms(true)
     if (searchParams.get('add') === '1') setShowForm(true)
     const cat = searchParams.get('category')
     if (cat) {
@@ -572,6 +575,9 @@ export default function Expenses() {
           <Btn variant="ghost" onClick={() => setShowCsv(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
             <FileSpreadsheet size={15} /> CSV
           </Btn>
+          <Btn variant="ghost" onClick={() => setShowSms(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            <MessageSquareText size={15} /> Messages
+          </Btn>
         </div>
       </header>
 
@@ -585,6 +591,8 @@ export default function Expenses() {
           onClose={() => setShowCsv(false)}
         />
       )}
+
+      {showSms && <SmsImportModal onClose={() => setShowSms(false)} />}
 
       {showScan && (
         <ScanReceiptModal
