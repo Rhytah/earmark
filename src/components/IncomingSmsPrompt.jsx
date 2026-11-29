@@ -7,15 +7,15 @@ import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
 import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
+import { LINK_QUEUE_KEY } from '../lib/smsShare'
 import { Btn } from './UI'
 
 /*
  * Pops up when a new money SMS arrives (Android) or is handed over by a link
- * (iPhone Shortcuts → earmark://sms?text=…). The user adds it to the right log or dismisses it.
+ * (iPhone Shortcuts or Android Share → earmark://sms?text=…, or the website's /share target). The user adds it to the right log or dismisses it.
  * Also listens for a window event 'earmark:sms-incoming' ({ detail: { body, date? } }).
  */
 
-const LINK_QUEUE_KEY = 'earmark:sms-link-queue'
 const HANDLED_KEY = 'earmark:sms-handled'
 
 function readJson(key, fallback) {

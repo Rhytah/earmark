@@ -3,5 +3,6 @@
     <string name="app_name">Earmark</string>
     <string name="title_activity_main">Earmark</string>
     <string name="package_name">app.vercel.earmarkphi</string>
+    <string name="share_label">Add to Earmark</string>
     <string name="custom_url_scheme">app.vercel.earmarkphi</string>
 </resources>
