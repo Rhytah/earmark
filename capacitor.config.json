@@ -1,5 +1,5 @@
 {
-  "appId": "com.earmark.app",
+  "appId": "app.vercel.earmarkphi",
   "appName": "Earmark",
   "webDir": "dist",
   "android": {
