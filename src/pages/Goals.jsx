@@ -16,6 +16,8 @@ function TabButton({ active, children, onClick }) {
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={active}
+      className={active ? 'goals-tab goals-tab-active' : 'goals-tab'}
       style={{
         padding: '0.5rem 0.9rem',
         borderRadius: 'var(--radius-sm)',
@@ -234,8 +236,8 @@ export default function Goals() {
         </div>
       </header>
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+      <Card className="goals-tabs-card" style={{ marginBottom: '1rem' }}>
+        <div className="goals-tabs" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <TabButton active={section === 'overview'} onClick={() => setSection('overview')}>
             Overview
           </TabButton>

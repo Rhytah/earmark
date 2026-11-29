@@ -41,6 +41,8 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const displayName = displayNameOf(user)
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
+  // Title shown in the phone header once the page's own title scrolls under it.
+  const [pinned, setPinned] = useState({ path: '', title: '' })
 
   const links = useMemo(() => {
     const trackers = enabledTrackers(settings.trackers)
@@ -64,6 +66,39 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   useEffect(() => {
     setMobileOpen(false)
   }, [location.pathname])
+
+  useEffect(() => {
+    const path = location.pathname
+    let io = null
+    let raf = 0
+    let tries = 0
+    // Pages render their title after mount (sometimes after data loads), so poll briefly for it.
+    const attach = () => {
+      const h1 = document.querySelector('.main-content .page-title')
+      const header = document.querySelector('.nav-mobile-header')
+      if (!h1 || !header) {
+        if (tries++ < 90) raf = requestAnimationFrame(attach)
+        return
+      }
+      const headerH = header.offsetHeight || 56
+      io = new IntersectionObserver(
+        ([entry]) => {
+          const under = !entry.isIntersecting && entry.boundingClientRect.top < headerH
+          const title = path === '/' ? 'Home' : h1.textContent.trim()
+          setPinned(under ? { path, title } : { path: '', title: '' })
+        },
+        { rootMargin: `-${headerH}px 0px 0px 0px` },
+      )
+      io.observe(h1)
+    }
+    attach()
+    return () => {
+      cancelAnimationFrame(raf)
+      io?.disconnect()
+    }
+  }, [location.pathname])
+
+  const pinnedTitle = pinned.path === location.pathname ? pinned.title : ''
 
   useEffect(() => {
     document.body.style.overflow = mobileOpen ? 'hidden' : ''
@@ -137,7 +172,7 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
 
   return (
     <>
-      <header className="nav-mobile-header">
+      <header className={`nav-mobile-header${pinnedTitle ? ' nav-mobile-header-scrolled' : ''}`}>
         <button
           type="button"
           className="nav-mobile-menu-btn"
@@ -153,6 +188,9 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
             💰
           </span>
           <span className="nav-brand-title">{settings.app_title}</span>
+        </div>
+        <div className="nav-mobile-title" aria-hidden>
+          {pinnedTitle}
         </div>
       </header>
 
