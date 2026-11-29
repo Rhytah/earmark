@@ -1,50 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { X, ClipboardPaste, MessageSquareText, Smartphone } from 'lucide-react'
-import { supabase } from '../lib/supabase'
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
 import { useToast } from '../context/toastContext'
-import { describeSmsTx, parseInboxMessages, parseSmsMessages, smsDefaults } from '../lib/smsTransactions'
+import { parseInboxMessages, parseSmsMessages } from '../lib/smsTransactions'
+import { buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { SmsInbox, canReadSmsInbox } from '../lib/native'
+import AutoImportSettings from './AutoImportSettings'
 import { Card, Btn } from './UI'
 
 const KIND_LABEL = { expense: 'Expense', income: 'Income', skip: "Don't import" }
-
-function initialRow(tx, i, opts) {
-  const d = smsDefaults(tx, opts)
-  // Withdrawals move your own money into cash, so they are not spending by default.
-  const kind = tx.kind === 'transfer' ? 'skip' : tx.kind
-  return {
-    id: i,
-    tx,
-    kind,
-    include: kind !== 'skip',
-    date: tx.date,
-    amount: tx.amount ?? '',
-    description: describeSmsTx(tx),
-    category: d.category,
-    source: d.source,
-    payment_method: d.payment_method,
-  }
-}
-
-function safeRef(ref) {
-  return String(ref || '').replace(/[^A-Za-z0-9]/g, '')
-}
-
-/** Refs that already appear in saved expense or income descriptions. */
-async function findExistingRefs(refs) {
-  const clean = [...new Set(refs.map(safeRef).filter((r) => r.length >= 5))].slice(0, 80)
-  if (!clean.length) return new Set()
-  const filter = clean.map((r) => `description.ilike."%${r}%"`).join(',')
-  const [exp, inc] = await Promise.all([
-    supabase.from('expenses').select('description').or(filter).limit(500),
-    supabase.from('income_entries').select('description').or(filter).limit(500),
-  ])
-  const text = [...(exp.data || []), ...(inc.data || [])].map((r) => r.description || '').join('\n')
-  return new Set(clean.filter((r) => text.includes(r)))
-}
 
 export default function SmsImportModal({ onClose, onImported }) {
   const { settings } = useAppSettings()
@@ -120,10 +86,7 @@ export default function SmsImportModal({ onClose, onImported }) {
 
   const update = (id, patch) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
 
-  const amountFor = (r) => {
-    const base = Number(String(r.amount).replace(/,/g, '')) || 0
-    return r.kind === 'expense' && includeFees ? base + (r.tx.fee || 0) : base
-  }
+  const amountFor = (r) => draftAmount(r, includeFees)
 
   const chosen = rows.filter((r) => r.include && r.kind !== 'skip' && amountFor(r) > 0 && r.date)
   const expenseRows = chosen.filter((r) => r.kind === 'expense')
@@ -144,44 +107,15 @@ export default function SmsImportModal({ onClose, onImported }) {
     if (!chosen.length) return
     setBusy(true)
     setErrMsg('')
-    const expenses = expenseRows.map((r) => ({
-      date: r.date,
-      category: r.category || categories[0],
-      description: r.description.trim().slice(0, 1000),
-      amount: amountFor(r),
-      payment_method: r.payment_method,
-      source: 'manual',
-    }))
-    const income = incomeRows.map((r) => ({
-      date: r.date,
-      source: r.source || 'Other',
-      description: r.description.trim().slice(0, 1000),
-      amount: amountFor(r),
-      payment_method: r.payment_method,
-    }))
-
-    const results = await Promise.all([
-      expenses.length ? supabase.from('expenses').insert(expenses) : { error: null },
-      income.length ? supabase.from('income_entries').insert(income) : { error: null },
-    ])
+    const res = await saveDrafts(chosen, { includeFees, fallbackCategory: categories[0] })
     setBusy(false)
-    const [expRes, incRes] = results
-    if (expRes.error || incRes.error) {
-      const parts = []
-      if (expRes.error) parts.push(`expenses: ${expRes.error.message}`)
-      else if (expenses.length) parts.push(`${expenses.length} expense(s) were saved`)
-      if (incRes.error) parts.push(`income: ${incRes.error.message}`)
-      else if (income.length) parts.push(`${income.length} income entr${income.length === 1 ? 'y was' : 'ies were'} saved`)
-      setErrMsg(`Some rows didn't save — ${parts.join('; ')}.`)
-      if (!expRes.error && expenses.length) window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
-      if (!incRes.error && income.length) window.dispatchEvent(new CustomEvent('earmark:income-changed'))
+    const bits = []
+    if (res.expenses) bits.push(`${res.expenses} expense${res.expenses === 1 ? '' : 's'}`)
+    if (res.income) bits.push(`${res.income} income entr${res.income === 1 ? 'y' : 'ies'}`)
+    if (res.error) {
+      setErrMsg(`Some rows didn't save${bits.length ? ` (${bits.join(' and ')} did)` : ''}: ${res.error.message}`)
       return
     }
-    if (expenses.length) window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
-    if (income.length) window.dispatchEvent(new CustomEvent('earmark:income-changed'))
-    const bits = []
-    if (expenses.length) bits.push(`${expenses.length} expense${expenses.length === 1 ? '' : 's'}`)
-    if (income.length) bits.push(`${income.length} income entr${income.length === 1 ? 'y' : 'ies'}`)
     toast(`Imported ${bits.join(' and ')} from messages`)
     onImported?.()
     onClose()
@@ -200,6 +134,8 @@ export default function SmsImportModal({ onClose, onImported }) {
             <X size={18} />
           </button>
         </div>
+
+        <AutoImportSettings />
 
         {canReadSmsInbox && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
