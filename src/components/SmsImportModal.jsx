@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { X, ClipboardPaste, MessageSquareText } from 'lucide-react'
+import { X, ClipboardPaste, MessageSquareText, Smartphone } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
 import { useToast } from '../context/toastContext'
-import { describeSmsTx, parseSmsMessages, smsDefaults } from '../lib/smsTransactions'
+import { describeSmsTx, parseInboxMessages, parseSmsMessages, smsDefaults } from '../lib/smsTransactions'
+import { SmsInbox, canReadSmsInbox } from '../lib/native'
 import { Card, Btn } from './UI'
 
 const KIND_LABEL = { expense: 'Expense', income: 'Income', skip: "Don't import" }
@@ -62,6 +63,31 @@ export default function SmsImportModal({ onClose, onImported }) {
   const [busy, setBusy] = useState(false)
   const [errMsg, setErrMsg] = useState('')
   const canReadClipboard = typeof navigator !== 'undefined' && Boolean(navigator.clipboard?.readText)
+
+  const [inboxDays, setInboxDays] = useState(30)
+  const [readingInbox, setReadingInbox] = useState(false)
+
+  const readFromPhone = async () => {
+    setErrMsg('')
+    setReadingInbox(true)
+    try {
+      const since = Date.now() - inboxDays * 24 * 60 * 60 * 1000
+      const { messages } = await SmsInbox.read({ since, limit: 1000 })
+      const opts = { categories, paymentMethods, incomeSources }
+      const txs = parseInboxMessages(messages).filter((tx) => tx.kind !== 'skip')
+      setText('')
+      setRows(txs.map((tx, i) => initialRow(tx, i, opts)))
+      if (!txs.length) setErrMsg(`No mobile money or bank transactions found in the last ${inboxDays} days.`)
+    } catch (e) {
+      setErrMsg(
+        e?.code === 'PERMISSION_DENIED'
+          ? 'Earmark needs permission to read SMS. You can allow it in Settings › Apps › Earmark › Permissions, or paste messages instead.'
+          : e?.message || "Couldn't read your messages.",
+      )
+    } finally {
+      setReadingInbox(false)
+    }
+  }
 
   const applyText = (next) => {
     setText(next)
@@ -174,6 +200,20 @@ export default function SmsImportModal({ onClose, onImported }) {
             <X size={18} />
           </button>
         </div>
+
+        {canReadSmsInbox && (
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+            <Btn onClick={() => void readFromPhone()} disabled={readingInbox} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Smartphone size={15} /> {readingInbox ? 'Reading…' : 'Read from phone'}
+            </Btn>
+            <select value={inboxDays} onChange={(e) => setInboxDays(Number(e.target.value))} style={{ width: 'auto', fontSize: 12 }} aria-label="How far back">
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 3 months</option>
+            </select>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>Only money messages are read. Or paste below.</span>
+          </div>
+        )}
 
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 10, lineHeight: 1.5 }}>
           Copy MTN MoMo, Airtel Money or bank SMS from your phone and paste them below. You can paste
