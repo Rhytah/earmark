@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "app:sync": "vite build && cap sync",
     "app:android": "vite build && cap sync android && cap open android",
-    "app:ios": "vite build && cap sync ios && cap open ios"
+    "app:ios": "vite build && cap sync ios && open -a Xcode ios/App/App.xcodeproj"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
