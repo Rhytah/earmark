@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BellRing } from 'lucide-react'
+import { BellRing, Share2 } from 'lucide-react'
 import { SmsInbox, SMS_LINK_PREFIX, nativePlatform } from '../lib/native'
 
 const box = {
@@ -57,6 +57,10 @@ function AndroidWatchToggle() {
         </p>
       )}
       {err && <p style={{ margin: '6px 0 0', color: 'var(--red)', fontSize: 12 }}>{err}</p>}
+      <p style={{ margin: '8px 0 0', color: 'var(--muted)', fontSize: 12, lineHeight: 1.5 }}>
+        <Share2 size={12} style={{ verticalAlign: '-2px' }} /> Or share one message: in Messages, long-press a money SMS, tap{' '}
+        <strong>Share</strong>, then <strong>Add to Earmark</strong>.
+      </p>
     </div>
   )
 }

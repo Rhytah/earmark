@@ -6,10 +6,14 @@ import { useAppSettings } from '../context/useAppSettings'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages, parseSmsMessages } from '../lib/smsTransactions'
 import { buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
-import { canReadSmsInbox } from '../lib/native'
+import { canReadSmsInbox, isNativeApp } from '../lib/native'
 import AutoImportSettings from './AutoImportSettings'
 import SmsSenderPicker from './SmsSenderPicker'
 import { Card, Btn } from './UI'
+
+// Android website: once added to the home screen, Earmark shows up in the share sheet.
+const isAndroidWeb = !isNativeApp && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+const isInstalledWeb = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(display-mode: standalone)').matches)
 
 const KIND_LABEL = { expense: 'Expense', income: 'Income', skip: "Don't import" }
 
@@ -113,6 +117,15 @@ export default function SmsImportModal({ onClose, onImported }) {
         Copy MTN MoMo, Airtel Money or bank SMS from your phone and paste them below. You can paste
         several at once. Earmark reads them on this device, and nothing is saved until you press Import.
       </p>
+      {isAndroidWeb && (
+        <p style={{ fontSize: 12, color: 'var(--muted)', margin: '-4px 0 10px', lineHeight: 1.5 }}>
+          {isInstalledWeb ? 'Tip: ' : (
+            <>Tip: add Earmark to your home screen (browser menu › <strong>Add to Home screen</strong>). Then </>
+          )}
+          {isInstalledWeb ? 'share' : 'you can share'} a message straight to Earmark: long-press the SMS ›{' '}
+          <strong>Share</strong> › <strong>Earmark</strong>.
+        </p>
+      )}
 
       <textarea
         value={text}
