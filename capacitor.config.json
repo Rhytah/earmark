@@ -4,5 +4,16 @@
   "webDir": "dist",
   "android": {
     "allowMixedContent": false
+  },
+  "backgroundColor": "#3d6df2",
+  "plugins": {
+    "SplashScreen": {
+      "launchAutoHide": false,
+      "backgroundColor": "#3d6df2",
+      "showSpinner": false,
+      "androidScaleType": "CENTER_CROP",
+      "splashFullScreen": false,
+      "splashImmersive": false
+    }
   }
 }

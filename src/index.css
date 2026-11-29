@@ -4703,3 +4703,324 @@ select option { background: var(--surface-solid); }
     flex: 0 0 auto;
   }
 }
+
+/* ── Welcome tips (first launch in the app) ────────────────────────────── */
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(ellipse 90% 55% at 50% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 70%),
+    var(--bg);
+  color: var(--text);
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.welcome-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 20px 0;
+  min-height: 52px;
+}
+.welcome-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.03em;
+}
+.welcome-skip {
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 4px;
+}
+.welcome-track {
+  flex: 1;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.welcome-track::-webkit-scrollbar {
+  display: none;
+}
+.welcome-slide {
+  flex: 0 0 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(20px, 5vh, 40px);
+  padding: 12px 24px;
+  min-width: 0;
+}
+.welcome-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: clamp(220px, 36vh, 320px);
+  border-radius: 28px;
+  padding: 24px 18px;
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--tint) 30%, transparent), transparent 60%),
+    radial-gradient(circle at 80% 90%, color-mix(in srgb, var(--tint) 18%, transparent), transparent 55%),
+    var(--surface-solid);
+  border: 1px solid color-mix(in srgb, var(--tint) 25%, var(--border));
+  overflow: hidden;
+}
+.welcome-art > * {
+  width: 100%;
+  max-width: 340px;
+  transform: translateY(14px) scale(0.97);
+  opacity: 0;
+  transition: transform 0.5s var(--ease), opacity 0.5s var(--ease);
+}
+.welcome-slide-active .welcome-art > * {
+  transform: none;
+  opacity: 1;
+}
+.welcome-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 420px;
+}
+.welcome-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+}
+.welcome-copy h2 {
+  font-size: clamp(1.5rem, 6.5vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+.welcome-copy p {
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+}
+.welcome-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 24px 20px;
+}
+.welcome-dots {
+  display: flex;
+  gap: 6px;
+}
+.welcome-dot-btn {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border-radius: var(--radius-pill);
+  background: var(--border2);
+  transition: width 0.3s var(--ease), background 0.3s var(--ease);
+}
+.welcome-dot-btn.active {
+  width: 24px;
+  background: var(--accent);
+}
+.welcome-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 26px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(165deg, #7ba3ff 0%, var(--accent) 100%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 16px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent);
+  -webkit-tap-highlight-color: transparent;
+}
+.welcome-next:active {
+  transform: scale(0.97);
+}
+
+/* Slide art: little mock-ups of the real app */
+.welcome-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.welcome-mock {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  padding: 14px 16px;
+}
+.welcome-mock-ring {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--text);
+}
+.welcome-ring-arc {
+  transition: stroke-dasharray 1s var(--ease);
+}
+.welcome-mock-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.welcome-mock-amount {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--green);
+  margin: 2px 0;
+}
+.welcome-mock-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.welcome-mock-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.welcome-mock-row-2 {
+  margin-left: 18px;
+  opacity: 0.85;
+}
+.welcome-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  flex: none;
+}
+.welcome-row-name {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.welcome-row-name small {
+  font-weight: 500;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.welcome-mock-row strong {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+.welcome-fab {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(165deg, #7ba3ff 0%, var(--accent) 100%);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.welcome-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.welcome-bubble {
+  align-self: flex-start;
+  max-width: 92%;
+  padding: 12px 14px;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.welcome-bubble-from {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber);
+  margin-bottom: 3px;
+}
+.welcome-arrow {
+  align-self: center;
+  color: var(--tint);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+}
+.welcome-mock-goals {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.welcome-goal-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.welcome-goal-head span:last-child {
+  color: var(--muted);
+}
+.welcome-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--border2);
+  overflow: hidden;
+}
+.welcome-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+@media (min-width: 768px) {
+  .welcome-slide {
+    align-items: center;
+  }
+  .welcome-art,
+  .welcome-copy {
+    width: 100%;
+    max-width: 440px;
+  }
+}
