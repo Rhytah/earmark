@@ -1,4 +1,4 @@
-package com.earmark.app;
+package app.vercel.earmarkphi;
 
 import android.Manifest;
 import android.content.ContentResolver;
