@@ -359,15 +359,7 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: '12px 16px',
-        gap: 12,
-      }}
-    >
+    <div className="expense-row">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0 }}>
         <div style={{ width: 8, height: 8, borderRadius: 2, background: catColor, flexShrink: 0 }} />
         <button type="button" className="record-row-main" onClick={() => onEdit(expense)} title="Edit expense">
@@ -402,13 +394,13 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
         </button>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-        <span style={{ fontWeight: 700, fontSize: 14 }}>UGX {fmt(expense.amount)}</span>
+        <span className="expense-row-amount">UGX {fmt(expense.amount)}</span>
         <button
           type="button"
           onClick={() => onEdit(expense)}
           title="Edit expense"
           aria-label={`Edit ${expense.description || expense.category}`}
-          className="expense-receipt-btn"
+          className="expense-receipt-btn expense-row-edit"
         >
           <Pencil size={14} />
         </button>
@@ -444,7 +436,10 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
           type="button"
           onClick={() => onDelete(expense)}
           disabled={deleting === expense.id}
-          style={{ background: 'none', color: 'var(--muted)', padding: 4, opacity: deleting === expense.id ? 0.4 : 1 }}
+          className="expense-row-delete"
+          aria-label={`Delete ${expense.description || expense.category}`}
+          title="Delete expense"
+          style={{ opacity: deleting === expense.id ? 0.4 : 1 }}
         >
           <Trash2 size={14} />
         </button>
