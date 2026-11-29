@@ -4468,3 +4468,238 @@ select option { background: var(--surface-solid); }
     box-shadow: var(--shadow-sm);
   }
 }
+
+/* ── SMS import: sender picker ─────────────────────────────────────────── */
+.sms-picker {
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  background: var(--surface2);
+  padding: 14px;
+  margin-bottom: 14px;
+}
+.sms-picker-start {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: linear-gradient(150deg, var(--accent-dim), transparent 70%), var(--surface2);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.sms-picker-start-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sms-picker-start-text strong {
+  font-size: 15px;
+}
+.sms-picker-start-text span,
+.sms-picker-note {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.sms-picker-start-actions,
+.sms-picker-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sms-picker-head {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.sms-picker-head strong {
+  font-size: 14px;
+}
+.sms-picker-cta {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.sms-picker-days {
+  width: auto;
+  font-size: 12.5px;
+  padding: 0.45rem 0.7rem;
+}
+.sms-picker-group {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 4px 2px 8px;
+}
+.sms-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sms-sender {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+.sms-sender input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.sms-sender-likely {
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border));
+}
+.sms-sender-on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-solid));
+}
+.sms-sender:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sms-sender-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--surface2);
+}
+.sms-sender-icon-momo {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+}
+.sms-sender-icon-bank {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+.sms-sender-icon-wallet {
+  color: var(--purple);
+  background: color-mix(in srgb, var(--purple) 16%, transparent);
+}
+.sms-sender-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.sms-sender-name {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sms-sender-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sms-sender-badge {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+.sms-sender-badge-momo {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 16%, transparent);
+}
+.sms-sender-badge-wallet {
+  color: var(--purple);
+  background: color-mix(in srgb, var(--purple) 16%, transparent);
+}
+.sms-sender-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--border2);
+  color: #fff;
+  transition: background 0.15s var(--ease), border-color 0.15s var(--ease);
+}
+.sms-sender-on .sms-sender-check {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.sms-picker-others {
+  margin-top: 12px;
+}
+.sms-picker-others summary,
+.sms-paste-fallback summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 4px 2px 8px;
+}
+.sms-picker-others summary::-webkit-details-marker,
+.sms-paste-fallback summary::-webkit-details-marker {
+  display: none;
+}
+.sms-picker-others[open] summary svg {
+  transform: rotate(180deg);
+}
+.sms-picker-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sms-picker-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--muted);
+  padding: 10px 14px;
+}
+.sms-picker-done strong {
+  color: var(--text);
+}
+.sms-picker-link {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  padding: 4px;
+}
+.sms-paste-fallback {
+  margin-bottom: 6px;
+}
+@media (max-width: 767px) {
+  .sms-picker-cta {
+    flex: 1 1 auto;
+    min-height: 2.9rem;
+  }
+  .sms-picker-start-actions {
+    flex-wrap: nowrap;
+  }
+  .sms-picker-start-actions .sms-picker-cta {
+    min-width: 0;
+  }
+  .sms-picker-start-actions .sms-picker-days {
+    flex: 0 0 auto;
+  }
+}
