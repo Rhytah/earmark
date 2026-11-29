@@ -4131,3 +4131,235 @@ select option { background: var(--surface-solid); }
   font-size: 12px;
   padding: 8px 0 0;
 }
+
+/* ── Phone polish ──────────────────────────────────────────────────────────
+   Everything below only applies under the tab-bar breakpoint, so desktop
+   layout is untouched. */
+
+/* Expense list rows (classes keep the old inline layout on every width) */
+.expense-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  gap: 12px;
+}
+.expense-row-amount {
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.expense-row-delete {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: var(--muted);
+  padding: 4px;
+  border-radius: 8px;
+}
+.expense-row-delete:hover {
+  color: var(--red);
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 767px) {
+  /* Native feel: no grey tap flash, no double-tap zoom delay. */
+  a, button, [role='button'], summary, label {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .nav-tabbar, .nav-mobile-header, .nav-mobile-drawer {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* iOS zooms the page into any field under 16px; keep fields at 16px. */
+  input:not([type='checkbox']):not([type='radio']), select, textarea,
+  .ui-month-picker {
+    font-size: 16px !important;
+  }
+
+  body {
+    font-size: 15px;
+    /* A fixed background repaints on every scroll frame on mobile WebViews. */
+    background-attachment: scroll;
+    overscroll-behavior-y: none;
+  }
+
+  /* Header: lighter menu button */
+  .nav-mobile-menu-btn {
+    background: transparent;
+    border-color: transparent;
+    margin-left: -0.35rem;
+  }
+  .nav-mobile-menu-btn:active {
+    background: var(--surface2);
+  }
+
+  /* Tab bar: pill behind the active icon, a little more room for thumbs. */
+  .nav-tabbar {
+    padding-top: 4px;
+  }
+  .nav-tab {
+    gap: 3px;
+    padding: 4px 0 2px;
+    font-size: 0.65rem;
+  }
+  .nav-tab svg {
+    width: 3.25rem;
+    height: 1.85rem;
+    padding: 0.3rem 0;
+    border-radius: var(--radius-pill);
+    transition: background 0.2s var(--ease), color 0.2s var(--ease);
+  }
+  .nav-tab.active svg {
+    background: var(--accent-dim);
+  }
+  .nav-tab.active span {
+    font-weight: 700;
+  }
+
+  /* Page header: title block on top, actions in one swipeable row. */
+  .page {
+    padding-top: 1.1rem;
+  }
+  .page-header {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0.85rem;
+    margin-bottom: 1.1rem;
+  }
+  .page-title {
+    font-size: 1.6rem;
+  }
+  .page-header-actions {
+    flex-wrap: nowrap;
+    gap: 0.5rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(var(--space-page) * -1);
+    padding: 2px var(--space-page);
+    -webkit-overflow-scrolling: touch;
+  }
+  .page-header-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .page-header-actions > * {
+    flex: none;
+  }
+  .page-header-actions .ui-btn {
+    min-height: 2.6rem;
+    border-radius: var(--radius-pill) !important;
+  }
+  .page-header-actions .ui-month-picker {
+    min-height: 2.6rem;
+    min-width: 0;
+    padding: 0.4rem 0.9rem !important;
+    border-radius: var(--radius-pill);
+    font-weight: 600;
+  }
+
+  /* Press feedback for tappable surfaces. */
+  .dashboard-quick-action:active,
+  .dashboard-hero-stat:active,
+  .record-row-main:active,
+  .nav-link:active {
+    transform: scale(0.97);
+  }
+  .dashboard-hero-stat:hover,
+  .dashboard-quick-action:hover {
+    transform: none;
+  }
+
+  /* Dashboard quick actions: one compact row instead of big 2×2 cards. */
+  .dashboard-quick-actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.4rem;
+    margin-bottom: 1.25rem;
+  }
+  .dashboard-quick-action {
+    padding: 0.7rem 0.25rem 0.6rem;
+    gap: 0.4rem;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    text-align: center;
+    box-shadow: none;
+  }
+  .dashboard-quick-icon {
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 14px;
+  }
+
+  /* Expense rows: whole row edits, so drop the redundant pencil. */
+  .expense-row {
+    padding: 13px 14px;
+    gap: 10px;
+  }
+  .expense-row .record-row-main > div:first-child {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+  .expense-row-edit {
+    display: none !important;
+  }
+  .expense-row .expense-receipt-btn,
+  .expense-row-delete {
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0;
+  }
+  .expense-filters {
+    flex-wrap: nowrap;
+  }
+  .expense-filters input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .expense-filters select {
+    flex: 0 0 auto;
+    max-width: 42%;
+  }
+
+  /* Modals become bottom sheets. */
+  .modal-backdrop:not(.xl-backdrop) {
+    align-items: flex-end;
+    padding: env(safe-area-inset-top, 0px) 0 0;
+    animation: fade-in 0.2s var(--ease);
+  }
+  .modal-backdrop:not(.xl-backdrop) .modal-card {
+    max-width: 100% !important;
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 1.5rem);
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    animation: sheet-up 0.28s var(--ease);
+    overscroll-behavior: contain;
+    position: relative;
+  }
+  .modal-backdrop:not(.xl-backdrop) .modal-card::before {
+    content: '';
+    display: block;
+    width: 2.25rem;
+    height: 0.3rem;
+    margin: -0.4rem auto 0.9rem;
+    border-radius: var(--radius-pill);
+    background: var(--border2);
+  }
+
+  /* Cards: slightly tighter radius-to-edge rhythm on small screens. */
+  .ui-card {
+    border-radius: 18px;
+  }
+}
