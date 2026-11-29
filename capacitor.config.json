@@ -1,0 +1,8 @@
+{
+  "appId": "com.earmark.app",
+  "appName": "Earmark",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}

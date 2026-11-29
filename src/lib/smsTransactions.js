@@ -314,3 +314,26 @@ export function smsDefaults(tx, { categories = [], paymentMethods = [], incomeSo
 
   return { payment_method: method, category, source }
 }
+
+/**
+ * Messages read straight from the phone inbox: [{ body, date (ms) }].
+ * The SMS timestamp fills in the date when the text itself has none.
+ */
+export function parseInboxMessages(messages) {
+  const seen = new Set()
+  const out = []
+  for (const m of messages || []) {
+    const received = m.date ? new Date(m.date) : null
+    const receivedIso = received && !Number.isNaN(received.getTime())
+      ? `${received.getFullYear()}-${pad(received.getMonth() + 1)}-${pad(received.getDate())}`
+      : undefined
+    let tx = parseSmsMessage(m.body, receivedIso ? { today: receivedIso } : undefined)
+    if (receivedIso && tx.dateGuessed) tx = { ...tx, dateGuessed: false }
+    const key = tx.ref || `${tx.date}|${tx.amount}|${tx.raw.slice(0, 60)}`
+    if (tx.kind !== 'skip' && seen.has(key)) continue
+    seen.add(key)
+    out.push(tx)
+  }
+  // Oldest first reads more naturally in the review list.
+  return out.sort((a, b) => a.date.localeCompare(b.date))
+}
