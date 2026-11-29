@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ splash icon: 240dp canvas, art kept inside the 160dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <group
+        android:translateX="64"
+        android:translateY="64"
+        android:scaleX="3.5"
+        android:scaleY="3.5">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M8,0 H24 A8,8 0 0 1 32,8 V24 A8,8 0 0 1 24,32 H8 A8,8 0 0 1 0,24 V8 A8,8 0 0 1 8,0 Z" />
+        <path
+            android:strokeColor="#3D6DF2"
+            android:strokeWidth="2.5"
+            android:strokeLineCap="round"
+            android:pathData="M8,20.5 C8,16 11.5,12.5 16,12.5 C20.5,12.5 24,16 24,20.5" />
+        <path
+            android:fillColor="#3D6DF2"
+            android:pathData="M12.5,11 A3.5,3.5 0 1,0 19.5,11 A3.5,3.5 0 1,0 12.5,11 Z" />
+    </group>
+</vector>

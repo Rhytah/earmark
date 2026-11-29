@@ -25,6 +25,9 @@ import ToastProvider from './components/ToastProvider'
 import ConfettiHost from './components/ConfettiHost'
 import OnboardingGate from './components/OnboardingGate'
 import IncomingSmsPrompt from './components/IncomingSmsPrompt'
+import WelcomeTips from './components/WelcomeTips'
+import { isNativeApp } from './lib/native'
+import { hideSplash, markWelcomeSeen, welcomeSeen } from './lib/splash'
 
 import './index.css'
 
@@ -42,6 +45,12 @@ function GoogleSheetSyncRunner() {
 function AppRoutes({ theme, onToggleTheme }) {
   const { user, loading, passwordRecovery } = useAuth()
   const { role: adminRole, loading: adminLoading } = useAdminRole(user?.id)
+  // First launch of the app (not the website, which has its landing page): show the tips once.
+  const [showWelcome, setShowWelcome] = useState(() => isNativeApp && !welcomeSeen())
+
+  useEffect(() => {
+    if (!loading) hideSplash()
+  }, [loading])
 
   if (loading) {
     return (
@@ -56,6 +65,16 @@ function AppRoutes({ theme, onToggleTheme }) {
     return <Login />
   }
   if (!user) {
+    if (showWelcome) {
+      return (
+        <WelcomeTips
+          onDone={() => {
+            markWelcomeSeen()
+            setShowWelcome(false)
+          }}
+        />
+      )
+    }
     return <Landing />
   }
 
