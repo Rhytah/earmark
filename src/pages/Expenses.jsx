@@ -330,6 +330,113 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
   )
 }
 
+const SWIPE_REVEAL = 88
+
+/**
+ * Touch-only swipe-left-to-delete. A short swipe reveals a Delete button; a long
+ * one deletes straight away. Mouse users never trigger it (no touch events).
+ */
+function SwipeToDelete({ onDelete, label, disabled, children }) {
+  const frontRef = useRef(null)
+  const gesture = useRef(null)
+  const offsetRef = useRef(0)
+  const [open, setOpen] = useState(false)
+
+  const setOffset = (x, animate) => {
+    offsetRef.current = x
+    const el = frontRef.current
+    if (!el) return
+    el.style.transition = animate ? 'transform 0.25s var(--ease)' : 'none'
+    el.style.transform = x ? `translateX(${x}px)` : ''
+  }
+
+  const close = () => {
+    setOffset(0, true)
+    setOpen(false)
+  }
+
+  const runDelete = async () => {
+    try {
+      await onDelete()
+    } finally {
+      // Still mounted means the delete was cancelled or failed: put the row back.
+      if (frontRef.current) close()
+    }
+  }
+
+  const onTouchStart = (e) => {
+    if (disabled) return
+    const t = e.touches[0]
+    gesture.current = { x: t.clientX, y: t.clientY, start: offsetRef.current, axis: null }
+  }
+
+  const onTouchMove = (e) => {
+    const g = gesture.current
+    if (!g) return
+    const t = e.touches[0]
+    const dx = t.clientX - g.x
+    const dy = t.clientY - g.y
+    if (!g.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+      g.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+    }
+    if (g.axis !== 'x') return
+    const width = frontRef.current?.offsetWidth || 320
+    setOffset(Math.max(-width, Math.min(0, g.start + dx)), false)
+  }
+
+  const onTouchEnd = () => {
+    const g = gesture.current
+    gesture.current = null
+    if (!g || g.axis !== 'x') return
+    const width = frontRef.current?.offsetWidth || 320
+    const x = offsetRef.current
+    if (x < -width * 0.55) {
+      setOffset(-width, true)
+      void runDelete()
+    } else if (x < -40) {
+      setOffset(-SWIPE_REVEAL, true)
+      setOpen(true)
+    } else {
+      close()
+    }
+  }
+
+  return (
+    <div className="swipe-row">
+      <button
+        type="button"
+        className="swipe-row-action"
+        onClick={() => void runDelete()}
+        tabIndex={open ? 0 : -1}
+        aria-hidden={!open}
+        aria-label={`Delete ${label}`}
+      >
+        <Trash2 size={18} />
+        <span>Delete</span>
+      </button>
+      <div
+        ref={frontRef}
+        className="swipe-row-front"
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        onClickCapture={(e) => {
+          // While open, a tap on the row just closes it instead of editing.
+          if (open) {
+            e.preventDefault()
+            e.stopPropagation()
+            close()
+          }
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, deleting }) {
   const fileRef = useRef(null)
   const [receiptBusy, setReceiptBusy] = useState(false)
@@ -688,14 +795,20 @@ export default function Expenses() {
               <Card style={{ padding: 0, overflow: 'hidden' }}>
                 {items.map((e, i) => (
                   <div key={e.id} style={{ borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
-                    <ExpenseRow
-                      expense={e}
-                      catColor={catColor(e.category)}
-                      deleting={deleting}
-                      onDelete={handleDelete}
-                      onEdit={setEditingExpense}
-                      onReceiptUpdated={() => void refetch()}
-                    />
+                    <SwipeToDelete
+                      onDelete={() => handleDelete(e)}
+                      label={e.description || e.category}
+                      disabled={deleting === e.id}
+                    >
+                      <ExpenseRow
+                        expense={e}
+                        catColor={catColor(e.category)}
+                        deleting={deleting}
+                        onDelete={handleDelete}
+                        onEdit={setEditingExpense}
+                        onReceiptUpdated={() => void refetch()}
+                      />
+                    </SwipeToDelete>
                   </div>
                 ))}
               </Card>

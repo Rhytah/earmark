@@ -4363,3 +4363,108 @@ select option { background: var(--surface-solid); }
     border-radius: 18px;
   }
 }
+
+/* Swipe-to-delete expense rows (touch only; inert on desktop) */
+.swipe-row {
+  position: relative;
+  overflow: hidden;
+}
+.swipe-row-front {
+  position: relative;
+  background: var(--surface-solid);
+  touch-action: pan-y;
+  will-change: transform;
+}
+.swipe-row-action {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-right: 22px;
+  background: #e5484d;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 0;
+}
+
+/* Phone header: page title slides in once the big title scrolls away. */
+.nav-mobile-title {
+  display: none;
+}
+@media (max-width: 767px) {
+  .nav-mobile-header {
+    border-bottom-color: transparent;
+    box-shadow: none;
+    transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+  }
+  .nav-mobile-header-scrolled {
+    border-bottom-color: var(--border);
+    box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
+  }
+  .nav-mobile-brand {
+    transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+  }
+  .nav-mobile-header-scrolled .nav-mobile-brand {
+    opacity: 0;
+    transform: translateY(-6px);
+    pointer-events: none;
+  }
+  .nav-mobile-title {
+    display: block;
+    position: absolute;
+    left: 3.5rem;
+    right: 3.5rem;
+    bottom: 0;
+    height: var(--nav-mobile-header-height);
+    line-height: var(--nav-mobile-header-height);
+    text-align: center;
+    font-weight: 700;
+    font-size: 1rem;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.2s var(--ease), transform 0.2s var(--ease);
+    pointer-events: none;
+  }
+  .nav-mobile-header-scrolled .nav-mobile-title {
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Goals: section tabs become a full-width segmented control. */
+  .goals-tabs-card {
+    padding: 4px !important;
+    border-radius: var(--radius-pill) !important;
+    background: var(--surface2) !important;
+    box-shadow: none !important;
+  }
+  .goals-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px !important;
+  }
+  .goals-tab {
+    border: none !important;
+    border-radius: var(--radius-pill) !important;
+    background: transparent !important;
+    color: var(--muted) !important;
+    padding: 0.55rem 0.25rem !important;
+    font-size: 12.5px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background 0.2s var(--ease), color 0.2s var(--ease);
+  }
+  .goals-tab-active {
+    background: var(--surface-solid) !important;
+    color: var(--text) !important;
+    box-shadow: var(--shadow-sm);
+  }
+}
