@@ -24,6 +24,7 @@ import TrackingReminderRunner from './components/TrackingReminderRunner'
 import ToastProvider from './components/ToastProvider'
 import ConfettiHost from './components/ConfettiHost'
 import OnboardingGate from './components/OnboardingGate'
+import IncomingSmsPrompt from './components/IncomingSmsPrompt'
 
 import './index.css'
 
@@ -65,6 +66,7 @@ function AppRoutes({ theme, onToggleTheme }) {
       <TrackingReminderRunner />
       <ConfettiHost />
       <OnboardingGate />
+      <IncomingSmsPrompt />
       <div className="app-shell">
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
         <main className="main-content">

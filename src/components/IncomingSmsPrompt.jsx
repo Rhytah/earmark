@@ -1,0 +1,286 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { X, Check, MessageSquareText, ChevronDown, ChevronUp } from 'lucide-react'
+import { fmt } from '../lib/constants'
+import { incomeSourceOptions } from '../lib/income'
+import { useAppSettings } from '../context/useAppSettings'
+import { useToast } from '../context/toastContext'
+import { parseInboxMessages } from '../lib/smsTransactions'
+import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
+import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
+import { Btn } from './UI'
+
+/*
+ * Pops up when a new money SMS arrives (Android) or is handed over by a link
+ * (iPhone Shortcuts → earmark://sms?text=…). The user adds it to the right log or dismisses it.
+ * Also listens for a window event 'earmark:sms-incoming' ({ detail: { body, date? } }).
+ */
+
+const LINK_QUEUE_KEY = 'earmark:sms-link-queue'
+const HANDLED_KEY = 'earmark:sms-handled'
+
+function readJson(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || 'null')
+    return v ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // storage unavailable; queue still works for this session
+  }
+}
+
+/** Short, stable key for a message body, so the same text isn't prompted twice. */
+function bodyKey(body) {
+  const s = String(body || '').replace(/\s+/g, ' ').trim()
+  let h = 0
+  for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) | 0
+  return `${s.length}:${h}`
+}
+
+function markHandled(body) {
+  const list = readJson(HANDLED_KEY, [])
+  list.push(bodyKey(body))
+  writeJson(HANDLED_KEY, list.slice(-300))
+}
+
+function wasHandled(body) {
+  return readJson(HANDLED_KEY, []).includes(bodyKey(body))
+}
+
+export default function IncomingSmsPrompt() {
+  const { settings } = useAppSettings()
+  const toast = useToast()
+  const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
+  const paymentMethods = useMemo(
+    () => (settings.payment_methods?.length ? settings.payment_methods : ['Mobile money', 'Bank transfer', 'Cash']),
+    [settings.payment_methods],
+  )
+  const incomeSources = useMemo(() => incomeSourceOptions(settings), [settings])
+
+  // Queue of raw messages: { id, body, date, origin: 'android' | 'link' }
+  const [queue, setQueue] = useState(() => readJson(LINK_QUEUE_KEY, []))
+  const [draft, setDraft] = useState(null)
+  const [draftFor, setDraftFor] = useState(null)
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const enqueue = useCallback((items) => {
+    setQueue((prev) => {
+      const keys = new Set(prev.map((q) => bodyKey(q.body)))
+      const add = items.filter((it) => it.body && !keys.has(bodyKey(it.body)) && !wasHandled(it.body))
+      // Codes, failed transactions, promos: not worth a prompt. Android ones are cleared from the native queue too.
+      const [keep, drop] = [[], []]
+      for (const it of add) (parseInboxMessages([{ body: it.body }])[0]?.kind === 'skip' ? drop : keep).push(it)
+      const droppedIds = drop.filter((it) => it.origin === 'android').map((it) => it.id)
+      if (droppedIds.length) SmsInbox.removePending({ ids: droppedIds }).catch(() => {})
+      if (!keep.length) return prev
+      add.length = 0
+      add.push(...keep)
+      const next = [...prev, ...add]
+      writeJson(LINK_QUEUE_KEY, next.filter((q) => q.origin !== 'android'))
+      return next
+    })
+  }, [])
+
+  const removeItem = useCallback((item) => {
+    if (!item) return
+    markHandled(item.body)
+    setQueue((prev) => {
+      const next = prev.filter((q) => q.id !== item.id)
+      writeJson(LINK_QUEUE_KEY, next.filter((q) => q.origin !== 'android'))
+      return next
+    })
+    if (item.origin === 'android') SmsInbox.removePending({ ids: [item.id] }).catch(() => {})
+  }, [])
+
+  // Android: queued messages from the background receiver, plus live ones while open.
+  useEffect(() => {
+    if (!canReadSmsInbox) return undefined
+    const loadPending = () =>
+      SmsInbox.getPending()
+        .then(({ messages }) => enqueue((messages || []).map((m) => ({ ...m, origin: 'android' }))))
+        .catch(() => {})
+    loadPending()
+    let handle = null
+    let stopped = false
+    SmsInbox.addListener('smsReceived', (m) => enqueue([{ ...m, origin: 'android' }])).then((h) => {
+      if (stopped) h.remove()
+      else handle = h
+    })
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadPending()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopped = true
+      handle?.remove()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [enqueue])
+
+  // iPhone Shortcuts / any earmark://sms link, and in-page events.
+  useEffect(() => {
+    const addText = (body, date) =>
+      enqueue([{ id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, body, date: date ?? Date.now(), origin: 'link' }])
+    const stopLinks = listenForSmsLinks((text) => addText(text))
+    const onEvent = (e) => e.detail?.body && addText(e.detail.body, e.detail.date)
+    window.addEventListener('earmark:sms-incoming', onEvent)
+    return () => {
+      stopLinks()
+      window.removeEventListener('earmark:sms-incoming', onEvent)
+    }
+  }, [enqueue])
+
+  const current = queue[0] ?? null
+
+  // Build a draft for the message at the front of the queue; drop ones that aren't transactions or are already saved.
+  useEffect(() => {
+    if (!current) return undefined
+    let cancelled = false
+    const [tx] = parseInboxMessages([{ body: current.body, date: current.date }])
+    if (!tx || tx.kind === 'skip') {
+      Promise.resolve().then(() => !cancelled && removeItem(current))
+      return () => {
+        cancelled = true
+      }
+    }
+    const opts = { categories, paymentMethods, incomeSources }
+    const d = buildDraft(tx, current.id, opts)
+    // In the prompt a withdrawal is offered as an expense; the user can still dismiss it.
+    if (tx.kind === 'transfer') d.kind = 'expense'
+    const check = tx.ref ? findExistingRefs([tx.ref]).catch(() => new Set()) : Promise.resolve(new Set())
+    check.then((found) => {
+      if (cancelled) return
+      if (tx.ref && found.has(safeRef(tx.ref))) {
+        removeItem(current)
+        return
+      }
+      setDraft(d)
+      setDraftFor(current.id)
+      setEditing(false)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [current, categories, paymentMethods, incomeSources, removeItem])
+
+  if (!current || !draft || draftFor !== current.id) return null
+
+  const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
+  const amount = draftAmount(draft, true)
+  const isIncome = draft.kind === 'income'
+
+  const accept = async () => {
+    setBusy(true)
+    const res = await saveDrafts([draft], { includeFees: true, fallbackCategory: categories[0] })
+    setBusy(false)
+    if (res.error) {
+      toast({ tone: 'error', message: `Couldn't save: ${res.error.message}` })
+      return
+    }
+    toast(`${isIncome ? 'Added to income' : 'Added to expenses'} · UGX ${fmt(amount)}`)
+    removeItem(current)
+  }
+
+  const dismissAll = () => {
+    for (const q of queue) removeItem(q)
+  }
+
+  return (
+    <div className="sms-prompt" role="dialog" aria-label="New transaction from SMS">
+      <div className="sms-prompt-head">
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 13 }}>
+          <MessageSquareText size={15} /> New transaction
+          {queue.length > 1 && <span style={{ color: 'var(--muted)', fontWeight: 500 }}>· 1 of {queue.length}</span>}
+        </span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {queue.length > 1 && (
+            <button type="button" onClick={dismissAll} disabled={busy} className="sms-prompt-more" style={{ padding: '4px 6px' }}>
+              Dismiss all
+            </button>
+          )}
+          <button type="button" onClick={() => removeItem(current)} aria-label="Close" className="sms-prompt-x">
+            <X size={16} />
+          </button>
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
+        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap', color: isIncome ? 'var(--green)' : 'var(--text)' }}>
+          {isIncome ? '+' : '−'}UGX {fmt(amount)}
+        </span>
+        <span style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'right' }}>
+          {draft.tx.label}
+          {draft.tx.provider ? ` · ${draft.tx.provider}` : ''}
+        </span>
+      </div>
+      <div style={{ fontSize: 13, marginTop: 2, wordBreak: 'break-word' }}>{draft.description}</div>
+      {draft.tx.fee > 0 && !isIncome && (
+        <div style={{ fontSize: 11, color: 'var(--muted)' }}>Includes UGX {fmt(draft.tx.fee)} in fees</div>
+      )}
+      {draft.tx.kind === 'transfer' && (
+        <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 4 }}>
+          Cash withdrawal. Dismiss it if you log cash spending separately.
+        </div>
+      )}
+
+      <div className="sms-prompt-row">
+        <div className="sms-prompt-kind" role="group" aria-label="Add to">
+          {[
+            ['expense', 'Expense'],
+            ['income', 'Income'],
+          ].map(([k, label]) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => set({ kind: k })}
+              className={draft.kind === k ? 'active' : ''}
+              aria-pressed={draft.kind === k}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {isIncome ? (
+          <select value={draft.source} onChange={(e) => set({ source: e.target.value })} aria-label="Income source">
+            {incomeSources.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        ) : (
+          <select value={draft.category} onChange={(e) => set({ category: e.target.value })} aria-label="Category">
+            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+        )}
+      </div>
+
+      <button type="button" className="sms-prompt-more" onClick={() => setEditing((v) => !v)}>
+        {editing ? <ChevronUp size={14} /> : <ChevronDown size={14} />} {editing ? 'Fewer details' : 'Edit details'}
+      </button>
+      {editing && (
+        <div className="sms-import-fields" style={{ marginTop: 4 }}>
+          <input type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} aria-label="Date" />
+          <input inputMode="decimal" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} aria-label="Amount" />
+          <select value={draft.payment_method} onChange={(e) => set({ payment_method: e.target.value })} aria-label="Payment method" style={{ gridColumn: 'span 2' }}>
+            {[...new Set([...paymentMethods, draft.payment_method])].map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <input className="sms-import-desc" value={draft.description} onChange={(e) => set({ description: e.target.value })} aria-label="Description" />
+          <p className="sms-import-desc" style={{ fontSize: 11, color: 'var(--muted)', margin: 0, wordBreak: 'break-word' }}>{draft.tx.raw}</p>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
+        <Btn onClick={() => void accept()} disabled={busy || amount <= 0 || !draft.date} style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}>
+          <Check size={15} /> {busy ? 'Adding…' : isIncome ? 'Add to income' : 'Add to expenses'}
+        </Btn>
+        <Btn variant="ghost" onClick={() => removeItem(current)} disabled={busy}>
+          Dismiss
+        </Btn>
+      </div>
+    </div>
+  )
+}

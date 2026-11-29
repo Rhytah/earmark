@@ -24,6 +24,15 @@
 
         </activity>
 
+        <receiver
+            android:name=".SmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -40,4 +49,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets Earmark import mobile money and bank SMS. Asked for only when the user taps "Read from phone". -->
     <uses-permission android:name="android.permission.READ_SMS" />
+    <!-- Lets Earmark spot new money SMS as they arrive. Only used after the user turns it on. -->
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
