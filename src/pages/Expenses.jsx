@@ -25,6 +25,11 @@ import ScanReceiptModal from '../components/ScanReceiptModal'
 import CategorySuggestion from '../components/CategorySuggestion'
 import { refreshCategoryMemory, suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import SmsImportModal from '../components/SmsImportModal'
+import RouteSuggestion from '../components/RouteSuggestion'
+import { routeExpense } from '../lib/entryRouter'
+import { investmentRow, moveExpense, saveIncomeEntry, saveInvestmentRows } from '../lib/entryMoves'
+import { listRecurring, logRecurring } from '../lib/recurring'
+import { incomeSourceOptions } from '../lib/income'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
 
@@ -248,6 +253,82 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const memory = useCategoryMemory()
+  const { settings } = useAppSettings()
+  const toast = useToast()
+  // Bills in the space this expense goes to, to spot "this is my Rent".
+  const [bills, setBills] = useState([])
+  useEffect(() => {
+    if (editing) return undefined
+    let live = true
+    listRecurring(targetSpaceId)
+      .then((items) => live && setBills(items))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [editing, targetSpaceId])
+  const [dismissedRoutes, setDismissedRoutes] = useState([])
+  const [routing, setRouting] = useState(false)
+  // Moving an entry elsewhere is for whoever logged it, and not for sheet rows.
+  const canReroute = !editing || (initial.user_id === user?.id && initial.source !== 'google_sheet')
+  const route = useMemo(() => {
+    if (!canReroute || form.description.trim().length < 3) return null
+    const amount = toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0
+    const r = routeExpense(
+      { text: form.description, category: form.category, amount, date: form.date },
+      { investmentsCategory: settings.investments_category, bills: editing ? [] : bills },
+    )
+    return r && !dismissedRoutes.includes(r.destination) ? r : null
+  }, [canReroute, form, settings.investments_category, bills, editing, dismissedRoutes])
+
+  const acceptRoute = async () => {
+    const typed = Number(form.amount)
+    if (route.destination !== 'transfer' && (!typed || typed <= 0)) { setError('Enter the amount first'); return }
+    if (form.currency !== HOME_CURRENCY && !(Number(form.rate) > 0)) { setError(`Enter the ${form.currency} rate`); return }
+    const amount = toStoredAmount(typed || 0, form.currency, form.rate).amount
+    const description = form.description.trim()
+    const sources = incomeSourceOptions(settings)
+    const source = /salary|payroll|wages/i.test(description) && sources.includes('Salary') ? 'Salary' : sources.includes('Other') ? 'Other' : sources[0] || 'Other'
+    setRouting(true)
+    setError('')
+    try {
+      if (editing) {
+        if (route.destination === 'transfer' && !window.confirm('Delete this expense? Moving your own money isn\'t spending.')) return
+        const err = await moveExpense(
+          { ...initial, date: form.date, description, amount, payment_method: form.payment_method },
+          route.destination === 'transfer' ? 'delete' : route.destination,
+          { asset: route.asset || description, tx_type: route.tx_type, source },
+        )
+        if (err) throw err
+        toast(route.destination === 'investment' ? 'Moved to Investments' : route.destination === 'income' ? 'Moved to income' : 'Expense deleted')
+      } else if (route.destination === 'investment') {
+        const { error: e } = await saveInvestmentRows([
+          investmentRow({ date: form.date, asset: route.asset || description, tx_type: route.tx_type, amount, notes: description }),
+        ])
+        if (e) throw new Error(e.message)
+        toast(`Saved to Investments · ${route.asset || description}`)
+      } else if (route.destination === 'income') {
+        const { error: e } = await saveIncomeEntry({
+          date: form.date,
+          source,
+          description,
+          amount,
+          payment_method: form.payment_method,
+          shared_profile_id: form.shared_profile_id ?? null,
+        })
+        if (e) throw new Error(e.message)
+        toast(`Logged as income · UGX ${fmt(amount)}`)
+      } else if (route.destination === 'bill') {
+        await logRecurring(route.bill, amount, form.date)
+        toast(`${route.bill.name} marked paid`)
+      }
+      onClose()
+    } catch (e) {
+      setError(e.message || 'Could not save it there')
+    } finally {
+      setRouting(false)
+    }
+  }
   // Once you pick a category yourself, suggestions stop changing it.
   const [categoryTouched, setCategoryTouched] = useState(editing)
   const [suggested, setSuggested] = useState(null)
@@ -367,6 +448,13 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
             </>
           ))}
           {field('Description', <input placeholder="e.g. Sugar, petrol, lunch at Java" value={form.description} onChange={e => setDescription(e.target.value)} />)}
+          <RouteSuggestion
+            suggestion={route}
+            editing={editing}
+            busy={routing}
+            onAccept={() => void acceptRoute()}
+            onDismiss={() => setDismissedRoutes((d) => [...d, route.destination])}
+          />
           <AmountField
             value={{ amount: form.amount, currency: form.currency, rate: form.rate }}
             onChange={(v) => setForm((f) => ({ ...f, ...v }))}

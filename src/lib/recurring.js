@@ -43,8 +43,8 @@ function entriesChanged(kind) {
 }
 
 /** Log this occurrence (optionally with a different amount) and move to the next. */
-export async function logRecurring(item, amount = null) {
-  const { error } = await supabase.rpc('log_recurring_item', { p_id: item.id, p_amount: amount, p_date: null })
+export async function logRecurring(item, amount = null, date = null) {
+  const { error } = await supabase.rpc('log_recurring_item', { p_id: item.id, p_amount: amount, p_date: date })
   if (error) throw fail(error, 'Could not log it')
   entriesChanged(item.kind)
 }

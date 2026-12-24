@@ -7,7 +7,7 @@ import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
 import { useCategoryMemory } from '../lib/categorySuggest'
-import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts, undoSavedDrafts } from '../lib/smsImport'
+import { INVESTMENT_KINDS, buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts, undoSavedDrafts } from '../lib/smsImport'
 import { classifySender } from '../lib/smsSenders'
 import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
 import { LINK_QUEUE_KEY } from '../lib/smsShare'
@@ -181,10 +181,10 @@ export default function IncomingSmsPrompt() {
         cancelled = true
       }
     }
-    const opts = { categories, paymentMethods, incomeSources, memory: memoryRef.current }
+    const opts = { categories, paymentMethods, incomeSources, memory: memoryRef.current, investmentsCategory: settings.investments_category }
     const d = buildDraft(tx, current.id, opts)
     // In the prompt a withdrawal is offered as an expense; the user can still dismiss it.
-    if (tx.kind === 'transfer') d.kind = 'expense'
+    if (tx.kind === 'transfer' && d.kind === 'skip') d.kind = 'expense'
     const check = tx.ref ? findExistingRefs([tx.ref]).catch(() => new Set()) : Promise.resolve(new Set())
     check.then((found) => {
       if (cancelled) return
@@ -222,13 +222,15 @@ export default function IncomingSmsPrompt() {
     return () => {
       cancelled = true
     }
-  }, [current, categories, paymentMethods, incomeSources, removeItem, parseOne, activeSpaceId, toast])
+  }, [current, categories, paymentMethods, incomeSources, removeItem, parseOne, activeSpaceId, toast, settings.investments_category])
 
   if (!current || !draft || draftFor !== current.id) return null
 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const amount = draftAmount(draft, true)
   const isIncome = draft.kind === 'income'
+  const isInvestment = draft.kind === 'investment'
+  const target = isInvestment ? 'Investments' : isIncome ? 'income' : 'expenses'
 
   const accept = async () => {
     setBusy(true)
@@ -238,7 +240,7 @@ export default function IncomingSmsPrompt() {
       toast({ tone: 'error', message: `Couldn't save: ${res.error.message}` })
       return
     }
-    toast(`${isIncome ? 'Added to income' : 'Added to expenses'} · UGX ${fmt(amount)}`)
+    toast(`Added to ${target} · UGX ${fmt(amount)}`)
     removeItem(current)
   }
 
@@ -266,8 +268,8 @@ export default function IncomingSmsPrompt() {
       </div>
 
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap', color: isIncome ? 'var(--green)' : 'var(--text)' }}>
-          {isIncome ? '+' : '−'}UGX {fmt(amount)}
+        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap', color: isIncome ? 'var(--green)' : isInvestment ? 'var(--accent)' : 'var(--text)' }}>
+          {isIncome ? '+' : isInvestment ? '' : '−'}UGX {fmt(amount)}
         </span>
         <span style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'right' }}>
           {draft.tx.label}
@@ -275,7 +277,10 @@ export default function IncomingSmsPrompt() {
         </span>
       </div>
       <div style={{ fontSize: 13, marginTop: 2, wordBreak: 'break-word' }}>{draft.description}</div>
-      {draft.tx.fee > 0 && !isIncome && (
+      {isInvestment && draft.investment?.suggested && (
+        <div className="route-note">Looks like an investment in {draft.investment.asset}, so it goes to Investments, not spending.</div>
+      )}
+      {draft.tx.fee > 0 && draft.kind === 'expense' && (
         <div style={{ fontSize: 11, color: 'var(--muted)' }}>Includes UGX {fmt(draft.tx.fee)} in fees</div>
       )}
       {draft.tx.kind === 'transfer' && (
@@ -289,6 +294,7 @@ export default function IncomingSmsPrompt() {
           {[
             ['expense', 'Expense'],
             ['income', 'Income'],
+            ['investment', 'Investment'],
           ].map(([k, label]) => (
             <button
               key={k}
@@ -301,7 +307,15 @@ export default function IncomingSmsPrompt() {
             </button>
           ))}
         </div>
-        {isIncome ? (
+        {isInvestment ? (
+          <select
+            value={draft.investment?.tx_type ?? 'deposit'}
+            onChange={(e) => set({ investment: { ...draft.investment, tx_type: e.target.value } })}
+            aria-label="What happened"
+          >
+            {INVESTMENT_KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        ) : isIncome ? (
           <select value={draft.source} onChange={(e) => set({ source: e.target.value })} aria-label="Income source">
             {incomeSources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
@@ -317,6 +331,15 @@ export default function IncomingSmsPrompt() {
       </button>
       {editing && (
         <div className="sms-import-fields" style={{ marginTop: 4 }}>
+          {isInvestment && (
+            <input
+              value={draft.investment?.asset ?? ''}
+              onChange={(e) => set({ investment: { ...draft.investment, asset: e.target.value } })}
+              aria-label="Investment"
+              placeholder="Which investment"
+              style={{ gridColumn: 'span 2' }}
+            />
+          )}
           <input type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} aria-label="Date" />
           <input inputMode="decimal" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} aria-label="Amount" />
           <select value={draft.payment_method} onChange={(e) => set({ payment_method: e.target.value })} aria-label="Payment method" style={{ gridColumn: 'span 2' }}>
@@ -329,7 +352,7 @@ export default function IncomingSmsPrompt() {
 
       <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
         <Btn onClick={() => void accept()} disabled={busy || amount <= 0 || !draft.date} style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}>
-          <Check size={15} /> {busy ? 'Adding…' : isIncome ? 'Add to income' : 'Add to expenses'}
+          <Check size={15} /> {busy ? 'Adding…' : `Add to ${target}`}
         </Btn>
         <Btn variant="ghost" onClick={() => removeItem(current)} disabled={busy}>
           Dismiss

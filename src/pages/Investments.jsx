@@ -32,6 +32,10 @@ import {
   investmentDelta,
 } from '../lib/investmentsView'
 import { fmt, getCurrentMonth } from '../lib/constants'
+import { parseSmsMessage } from '../lib/smsTransactions'
+import { routeSmsTx } from '../lib/entryRouter'
+import { safeRef } from '../lib/smsImport'
+import MisfiledExpenses from '../components/MisfiledExpenses'
 import { Badge, Btn, Card, EmptyState, MetricCard, MonthPicker, SectionTitle, Spinner } from '../components/UI'
 
 const KIND_ORDER = ['deposit', 'buy', 'dividend', 'withdrawal', 'sell', 'fee']
@@ -219,9 +223,45 @@ function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [fromMessage, setFromMessage] = useState(null)
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const kinds = KIND_ORDER.map((id) => TX_TYPES.find((t) => t.id === id)).filter(Boolean)
+
+  // Paste an SMS or email line: fill the form from it, and say so when it isn't an investment.
+  const readMessage = (text) => {
+    setMessage(text)
+    if (!text.trim()) {
+      setFromMessage(null)
+      return
+    }
+    const tx = parseSmsMessage(text, { today })
+    if (tx.kind === 'skip' || !tx.amount) {
+      setFromMessage({ ok: false, note: tx.skipReason ? `Couldn't use it: ${tx.skipReason.toLowerCase()}.` : "Couldn't find an amount in that message." })
+      return
+    }
+    const route = routeSmsTx(tx)
+    const tx_type = route?.tx_type || (tx.kind === 'income' ? 'withdrawal' : 'deposit')
+    setForm((f) => ({
+      ...f,
+      date: tx.date || f.date,
+      amount: String(tx.amount),
+      tx_type,
+      asset: f.asset || route?.asset || tx.counterparty || '',
+      notes: f.notes || tx.counterparty || '',
+      ref: tx.ref || '',
+    }))
+    setFromMessage(
+      route
+        ? { ok: true, note: `Filled in from the message: ${TX_LABELS[tx_type].toLowerCase()} of UGX ${fmt(tx.amount)}${route.asset ? ` with ${route.asset}` : ''}.` }
+        : {
+            ok: true,
+            warn: true,
+            note: `Filled in UGX ${fmt(tx.amount)}${tx.counterparty ? ` (${tx.counterparty})` : ''}, but this doesn't look like an investment. If it was everyday ${tx.kind === 'income' ? 'income' : 'spending'}, log it on the ${tx.kind === 'income' ? 'Income' : 'Expenses'} page instead.`,
+          },
+    )
+  }
 
   const handleSubmit = async (e) => {
     e?.preventDefault()
@@ -245,6 +285,7 @@ function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
         amount: signed,
         notes: form.notes.trim() || 'Manual entry',
         source: 'manual',
+        trans_no: form.ref ? safeRef(form.ref).slice(0, 100) || null : null,
       },
     ])
     setSaving(false)
@@ -262,6 +303,20 @@ function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
           </button>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <details className="inv-paste" open={Boolean(message)}>
+            <summary>Paste a message instead</summary>
+            <textarea
+              rows={3}
+              value={message}
+              onChange={(e) => readMessage(e.target.value)}
+              placeholder="e.g. You have sent UGX 200,000 to SANLAM INVESTMENTS…"
+              aria-label="Message from your bank, mobile money or fund"
+            />
+            {fromMessage && (
+              <span className={`inv-paste-note${fromMessage.ok ? (fromMessage.warn ? ' warn' : '') : ' bad'}`}>{fromMessage.note}</span>
+            )}
+          </details>
+
           <div className="inv-field">
             <span className="inv-field-label">What happened?</span>
             <div className="inv-kind-grid" role="radiogroup" aria-label="What happened">
@@ -745,9 +800,13 @@ export default function Investments() {
       ) : loading ? (
         <Spinner />
       ) : !hasAny ? (
-        <GettingStarted onAdd={() => setAddFor('')} onImport={() => setShowUpload(true)} />
+        <>
+          <MisfiledExpenses investmentTxs={transactions} />
+          <GettingStarted onAdd={() => setAddFor('')} onImport={() => setShowUpload(true)} />
+        </>
       ) : section === 'portfolio' ? (
         <>
+          <MisfiledExpenses investmentTxs={transactions} />
           <Card className="inv-hero">
             <div className="inv-hero-label">Worth now</div>
             <div className="inv-hero-amount">UGX {fmt(total.value)}</div>

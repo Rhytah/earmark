@@ -463,6 +463,10 @@ export function useInvestments(month = getCurrentMonth()) {
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
+    // Saved from elsewhere (an SMS, the expense form's "save to Investments").
+    const reload = () => void fetch()
+    window.addEventListener('earmark:investments-changed', reload)
+    return () => window.removeEventListener('earmark:investments-changed', reload)
   }, [fetch])
 
   const addTransactionsBulk = async (rows) => {
@@ -499,6 +503,10 @@ export function useInvestmentsRange(startDate = null, endDate = null) {
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
+    // Saved from elsewhere (an SMS, the expense form's "save to Investments").
+    const reload = () => void fetch()
+    window.addEventListener('earmark:investments-changed', reload)
+    return () => window.removeEventListener('earmark:investments-changed', reload)
   }, [fetch])
 
   const addTransactionsBulk = async (rows) => {
