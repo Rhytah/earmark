@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthProvider'
 import { SettingsProvider } from './context/SettingsProvider'
@@ -7,20 +7,21 @@ import { SpaceSettingsOverlay } from './context/SpaceSettingsOverlay'
 import { useAuth } from './context/useAuth'
 import Nav from './components/Nav'
 import Dashboard from './pages/Dashboard'
-import Expenses from './pages/Expenses'
-import Trackers from './pages/Trackers'
-import TrackerDetail from './pages/TrackerDetail'
-import Goals from './pages/Goals'
-import Reports from './pages/Reports'
-import Investments from './pages/Investments'
-import Income from './pages/Income'
-import Profile from './pages/Profile'
-import Settings from './pages/Settings'
+// Every page but the first one loads when it's first opened, so the app starts faster.
+const Expenses = lazy(() => import('./pages/Expenses'))
+const Trackers = lazy(() => import('./pages/Trackers'))
+const TrackerDetail = lazy(() => import('./pages/TrackerDetail'))
+const Goals = lazy(() => import('./pages/Goals'))
+const Reports = lazy(() => import('./pages/Reports'))
+const Investments = lazy(() => import('./pages/Investments'))
+const Income = lazy(() => import('./pages/Income'))
+const Profile = lazy(() => import('./pages/Profile'))
+const Settings = lazy(() => import('./pages/Settings'))
+const Admin = lazy(() => import('./pages/Admin'))
+const Shared = lazy(() => import('./pages/Shared'))
+const Bills = lazy(() => import('./pages/Bills'))
 import Login from './pages/Login'
 import Landing from './pages/Landing'
-import Admin from './pages/Admin'
-import Shared from './pages/Shared'
-import Bills from './pages/Bills'
 import RecurringRunner from './components/RecurringRunner'
 import OfflineSync from './components/OfflineSync'
 import SharedInvitePrompt from './components/SharedInvitePrompt'
@@ -31,6 +32,9 @@ import { useGoogleSheetSync } from './lib/useGoogleSheetSync'
 import TrackingReminderRunner from './components/TrackingReminderRunner'
 import ToastProvider from './components/ToastProvider'
 import ConfettiHost from './components/ConfettiHost'
+import ConfirmHost from './components/ConfirmHost'
+import SectionTabs from './components/SectionTabs'
+import DemoBanner from './components/DemoBanner'
 import OnboardingGate from './components/OnboardingGate'
 import IncomingSmsPrompt from './components/IncomingSmsPrompt'
 import WelcomeTips from './components/WelcomeTips'
@@ -92,6 +96,7 @@ function AppRoutes({ theme, onToggleTheme }) {
       <GoogleSheetSyncRunner />
       <TrackingReminderRunner />
       <ConfettiHost />
+      <ConfirmHost />
       <OnboardingGate />
       <IncomingSmsPrompt />
       <SharedInvitePrompt />
@@ -102,6 +107,9 @@ function AppRoutes({ theme, onToggleTheme }) {
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
         {/* Keyed by path so each page fades in when you move between them. */}
         <main className="main-content route-enter" key={location.pathname}>
+          <DemoBanner />
+          <SectionTabs />
+          <Suspense fallback={<Spinner />}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/expenses" element={<Expenses />} />
@@ -123,6 +131,7 @@ function AppRoutes({ theme, onToggleTheme }) {
               }
             />
           </Routes>
+          </Suspense>
         </main>
       </div>
       </ToastProvider>

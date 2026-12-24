@@ -26,6 +26,7 @@ import { enabledTrackers, getTrackerIcon } from '../lib/trackers'
 import { displayNameOf } from '../lib/userDisplay'
 import { useSpace } from '../context/useSpace'
 import SpaceSwitcher from './SpaceSwitcher'
+import { inGroup } from '../lib/navGroups'
 
 const coreLinks = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -232,27 +233,41 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         {navBody}
       </nav>
 
-      {/* Phone: thumb-reach tab bar with a central add button */}
+      {/* Phone: thumb-reach tab bar. Money and Plan each cover a few pages (see SectionTabs). */}
       <nav className="nav-tabbar" aria-label="Quick navigation">
         <NavLink to="/" end className="nav-tab">
           <LayoutDashboard size={20} />
           <span>Home</span>
         </NavLink>
-        <NavLink to="/expenses" className="nav-tab">
+        <Link
+          to="/expenses"
+          className={`nav-tab${inGroup(location.pathname, 'money') ? ' active' : ''}`}
+          aria-current={inGroup(location.pathname, 'money') ? 'page' : undefined}
+        >
           <Receipt size={20} />
-          <span>Expenses</span>
-        </NavLink>
+          <span>Money</span>
+        </Link>
         <Link to="/expenses?add=1" className="nav-tab-add" aria-label="Add expense">
           <Plus size={26} strokeWidth={2.5} />
         </Link>
-        <NavLink to="/income" className="nav-tab">
-          <Wallet size={20} />
-          <span>Income</span>
-        </NavLink>
-        <NavLink to="/profile" className="nav-tab">
-          <Sparkles size={20} />
-          <span>Profile</span>
-        </NavLink>
+        <Link
+          to="/goals"
+          className={`nav-tab${inGroup(location.pathname, 'plan') ? ' active' : ''}`}
+          aria-current={inGroup(location.pathname, 'plan') ? 'page' : undefined}
+        >
+          <TrendingUp size={20} />
+          <span>Plan</span>
+        </Link>
+        <button
+          type="button"
+          className={`nav-tab${mobileOpen || inGroup(location.pathname, 'more') ? ' active' : ''}`}
+          onClick={mobileOpen ? closeMobile : openMobile}
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-nav-drawer"
+        >
+          <Menu size={20} />
+          <span>More</span>
+        </button>
       </nav>
 
       <nav className="nav-sidebar" aria-label="Main navigation">

@@ -23,6 +23,7 @@ import SharedBudgetEditor from '../components/SharedBudgetEditor'
 import SettleUpCard from '../components/SettleUpCard'
 import SharedActivity from '../components/SharedActivity'
 import { Btn, Card, EmptyState, SectionTitle, Spinner } from '../components/UI'
+import { confirmAction, askText } from '../lib/confirm'
 
 function inviteMessage(profileName, link) {
   return `Join "${profileName}" on Earmark so we can track our spending together: ${link}`
@@ -129,12 +130,12 @@ function ProfileDetails({ profile, onChanged }) {
       await shareInvite(profile.name, invite.token, toast)
     })
 
-  const leave = () => {
+  const leave = async () => {
     const others = (members || []).filter((m) => m.user_id !== user.id).length
-    const msg = others
-      ? `Leave ${profile.name}? Entries you logged in it come back to your personal list; the others keep theirs.`
-      : `Leave ${profile.name}? You're the only member, so it will be deleted. Your entries come back to your personal list.`
-    if (!window.confirm(msg)) return
+    const message = others
+      ? 'Entries you logged in it come back to your personal list; the others keep theirs.'
+      : "You're the only member, so it will be deleted. Your entries come back to your personal list."
+    if (!(await confirmAction({ title: `Leave ${profile.name}?`, message, confirmLabel: 'Leave', danger: true }))) return
     void run('leave', async () => {
       await removeMember(profile.id, user.id)
       if (active) setActiveSpaceId(null)
@@ -143,8 +144,14 @@ function ProfileDetails({ profile, onChanged }) {
     })
   }
 
-  const kick = (member) => {
-    if (!window.confirm(`Remove ${memberLabel(member)} from ${profile.name}? Entries they logged go back to them.`)) return
+  const kick = async (member) => {
+    const ok = await confirmAction({
+      title: `Remove ${memberLabel(member)}?`,
+      message: `They leave ${profile.name}. Entries they logged go back to their personal list.`,
+      confirmLabel: 'Remove',
+      danger: true,
+    })
+    if (!ok) return
     void run(`kick:${member.user_id}`, async () => {
       await removeMember(profile.id, member.user_id)
       await load()
@@ -152,8 +159,8 @@ function ProfileDetails({ profile, onChanged }) {
     })
   }
 
-  const rename = () => {
-    const name = window.prompt('New name', profile.name)?.trim()
+  const rename = async () => {
+    const name = await askText({ title: `Rename ${profile.name}`, initial: profile.name, placeholder: 'e.g. Home, Family, Flatmates' })
     if (!name || name === profile.name) return
     void run('rename', async () => {
       await renameSharedProfile(profile.id, name)
@@ -161,13 +168,14 @@ function ProfileDetails({ profile, onChanged }) {
     })
   }
 
-  const remove = () => {
-    if (
-      !window.confirm(
-        `Delete ${profile.name} for everyone? Nothing is lost: each person's entries go back to their own personal list.`,
-      )
-    )
-      return
+  const remove = async () => {
+    const ok = await confirmAction({
+      title: `Delete ${profile.name} for everyone?`,
+      message: "Nothing is lost: each person's entries go back to their own personal list.",
+      confirmLabel: 'Delete space',
+      danger: true,
+    })
+    if (!ok) return
     void run('delete', async () => {
       await deleteSharedProfile(profile.id)
       if (active) setActiveSpaceId(null)

@@ -11,6 +11,7 @@ import { useExpenses, useIncome, useInvestments } from '../lib/hooks'
 import { isCarryOver, monthIncomeView } from '../lib/income'
 import { checkSplit, leftoverRecords, monthLeftover, shouldOfferLeftover } from '../lib/leftover'
 import { addContribution } from '../lib/savingsGoals'
+import { hasFlag, setFlag } from '../lib/userFlags'
 import { Btn, Card } from './UI'
 
 const monthName = (month) => {
@@ -18,15 +19,7 @@ const monthName = (month) => {
   return new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'long' })
 }
 
-const doneKey = (userId, spaceId, month) => `earmark:leftover-done:${userId}:${spaceId || 'mine'}:${month}`
-
-function readDone(key) {
-  try {
-    return Boolean(localStorage.getItem(key))
-  } catch {
-    return false
-  }
-}
+const doneKey = (userId, spaceId, month) => `leftover-done:${userId}:${spaceId || 'mine'}:${month}`
 
 /**
  * "You had UGX X left in November — where should it go?"
@@ -61,7 +54,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
   const key = user?.id ? doneKey(user.id, activeSpaceId, prev) : null
   const [doneNow, setDoneNow] = useState(false)
   const carriedElsewhere = currentIncome.some((e) => isCarryOver(e) && String(e.description).includes(prevName))
-  const handled = doneNow || carriedElsewhere || (key && readDone(key))
+  const handled = doneNow || carriedElsewhere || (key && hasFlag(key))
 
   const [open, setOpen] = useState(false)
   const [total, setTotal] = useState('')
@@ -100,11 +93,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
   }
 
   const finish = (message) => {
-    try {
-      localStorage.setItem(key, '1')
-    } catch {
-      // storage unavailable — the card comes back next visit
-    }
+    setFlag(key)
     setDoneNow(true)
     if (message) toast(message)
   }

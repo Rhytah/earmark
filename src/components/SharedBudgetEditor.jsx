@@ -6,6 +6,7 @@ import { useToast } from '../context/toastContext'
 import { normalizeBudget } from '../lib/sharedBudget'
 import { saveSharedBudget } from '../lib/sharedProfiles'
 import { Btn } from './UI'
+import { confirmAction } from '../lib/confirm'
 
 const TYPES = ['fixed', 'variable', 'savings']
 
@@ -116,8 +117,14 @@ export default function SharedBudgetEditor({ profile }) {
           <Btn
             variant="ghost"
             disabled={busy}
-            onClick={() => {
-              if (!window.confirm(`Remove the shared budget? ${profile.name} goes back to using each person's own.`)) return
+            onClick={async () => {
+              const ok = await confirmAction({
+                title: 'Remove the shared budget?',
+                message: `${profile.name} goes back to using each person's own budget.`,
+                confirmLabel: 'Remove',
+                danger: true,
+              })
+              if (!ok) return
               setRows([])
               void save([])
             }}

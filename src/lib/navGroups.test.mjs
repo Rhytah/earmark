@@ -1,0 +1,14 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { groupOf } from './navGroups.js'
+
+test('pages map to their tab', () => {
+  assert.equal(groupOf('/expenses'), 'money')
+  assert.equal(groupOf('/bills'), 'money')
+  assert.equal(groupOf('/income'), 'money')
+  assert.equal(groupOf('/investments'), 'plan')
+  assert.equal(groupOf('/goals'), 'plan')
+  assert.equal(groupOf('/trackers/gym'), 'more')
+  assert.equal(groupOf('/'), null)
+  assert.equal(groupOf('/expensesx'), null)
+})

@@ -4,6 +4,7 @@ import { receiptPathsInUse } from './expenseReceipts'
 import { getCurrentMonth } from './constants'
 import { useSpace } from '../context/useSpace'
 import { AuthContext } from '../context/authContext'
+import { forgetShared, sharedQuery } from './queryShare'
 import { enqueueOffline, isNetworkError, isOfflineId, pendingRows, removePending, updatePending } from './offlineQueue'
 
 /**
@@ -62,10 +63,12 @@ export function useExpenses(month = getCurrentMonth()) {
   const fetch = useCallback(async () => {
     setLoading(true)
     const { start, end } = getMonthRange(month)
-    const { data, error } = await applyScope(supabase.from('expenses').select('*'), spaceId, null)
-      .gte('date', start)
-      .lte('date', end)
-      .order('date', { ascending: false })
+    const { data, error } = await sharedQuery('expenses', `${spaceId}|${start}|${end}`, () =>
+      applyScope(supabase.from('expenses').select('*'), spaceId, null)
+        .gte('date', start)
+        .lte('date', end)
+        .order('date', { ascending: false }),
+    )
     if (error) console.error('[supabase expenses]', error.message, error)
     // Offline: keep what's on screen (plus anything queued) instead of emptying the list.
     if (error && isNetworkError(error)) {
@@ -90,6 +93,7 @@ export function useExpenses(month = getCurrentMonth()) {
 
   const addExpense = async (expense) => {
     const row = inSpace(expense, spaceId)
+    forgetShared('expenses')
     const { data, error } = await supabase.from('expenses').insert([row]).select()
     if (error && isNetworkError(error)) {
       // No connection: keep it on this device and send it later.
@@ -103,6 +107,7 @@ export function useExpenses(month = getCurrentMonth()) {
   const addExpensesBulk = async (rows) => {
     if (!rows?.length) return { data: [], error: null }
     const scoped = rows.map((r) => inSpace(r, spaceId))
+    forgetShared('expenses')
     const { data, error } = await supabase.from('expenses').insert(scoped).select()
     if (error && isNetworkError(error)) {
       return { data: scoped.map((r) => enqueueOffline('expenses', r)), error: null, offline: true }
@@ -116,6 +121,7 @@ export function useExpenses(month = getCurrentMonth()) {
       updatePending(id, patch)
       return { data: { ...expenses.find((e) => e.id === id), ...patch }, error: null }
     }
+    forgetShared('expenses')
     const { data, error } = await supabase.from('expenses').update(patch).eq('id', id).select().single()
     if (!error) {
       setExpenses((prev) =>
@@ -130,6 +136,7 @@ export function useExpenses(month = getCurrentMonth()) {
       removePending(id)
       return { error: null }
     }
+    forgetShared('expenses')
     const { data, error } = await supabase.from('expenses').delete().eq('id', id).select('receipt_path')
     if (!error) {
       setExpenses(prev => prev.filter(e => e.id !== id))
@@ -206,6 +213,8 @@ export function useTrackerLogsBatch(month = getCurrentMonth(), trackerIds = []) 
   const idKey = trackerIds.join(',')
 
   const fetch = useCallback(async () => {
+    // Depend on the joined key, not the array, so a new array with the same ids doesn't refetch.
+    const trackerIds = idKey ? idKey.split(',') : []
     if (!trackerIds.length) {
       setLogsByTracker({})
       setLoading(false)
@@ -310,10 +319,12 @@ export function useIncome(month = getCurrentMonth()) {
   const fetch = useCallback(async () => {
     setLoading(true)
     const { start, end } = getMonthRange(month)
-    const { data, error } = await applyScope(supabase.from('income_entries').select('*'), spaceId, null)
-      .gte('date', start)
-      .lte('date', end)
-      .order('date', { ascending: false })
+    const { data, error } = await sharedQuery('income_entries', `${spaceId}|${start}|${end}`, () =>
+      applyScope(supabase.from('income_entries').select('*'), spaceId, null)
+        .gte('date', start)
+        .lte('date', end)
+        .order('date', { ascending: false }),
+    )
     if (error) console.error('[supabase income_entries]', error.message, error)
     if (error && isNetworkError(error)) {
       setEntries((prev) => withPending(prev.filter((e) => !e._pending), 'income_entries', { spaceId, start, end }))
@@ -337,6 +348,7 @@ export function useIncome(month = getCurrentMonth()) {
 
   const addIncome = async (entry) => {
     const row = inSpace(entry, spaceId)
+    forgetShared('income_entries')
     const { data, error } = await supabase.from('income_entries').insert([row]).select()
     if (error && isNetworkError(error)) {
       return { data: enqueueOffline('income_entries', row), error: null, offline: true }
@@ -353,6 +365,7 @@ export function useIncome(month = getCurrentMonth()) {
       updatePending(id, patch)
       return { data: null, error: null }
     }
+    forgetShared('income_entries')
     const { data, error } = await supabase.from('income_entries').update(patch).eq('id', id).select().single()
     if (!error) {
       // Reload: the date may have moved the entry to another month.
@@ -367,6 +380,7 @@ export function useIncome(month = getCurrentMonth()) {
       removePending(id)
       return { error: null }
     }
+    forgetShared('income_entries')
     const { error } = await supabase.from('income_entries').delete().eq('id', id)
     if (!error) {
       setEntries((prev) => prev.filter((row) => row.id !== id))
@@ -450,12 +464,14 @@ export function useInvestments(month = getCurrentMonth()) {
     const start = `${year}-${mm}-01`
     const end = `${year}-${mm}-${String(endDay).padStart(2, '0')}`
 
-    const { data, error } = await supabase
-      .from('investment_transactions')
-      .select('*')
-      .gte('date', start)
-      .lte('date', end)
-      .order('date', { ascending: false })
+    const { data, error } = await sharedQuery('investment_transactions', `${start}|${end}`, () =>
+      supabase
+        .from('investment_transactions')
+        .select('*')
+        .gte('date', start)
+        .lte('date', end)
+        .order('date', { ascending: false }),
+    )
     if (error) console.error('[supabase investment_transactions]', error.message, error)
     setTransactions(data || [])
     setLoading(false)
@@ -478,6 +494,7 @@ export function useInvestments(month = getCurrentMonth()) {
   }
 
   const deleteTransaction = async (id) => {
+    forgetShared('investment_transactions')
     const { error } = await supabase.from('investment_transactions').delete().eq('id', id)
     if (!error) setTransactions((prev) => prev.filter((x) => x.id !== id))
     return { error }
@@ -518,6 +535,7 @@ export function useInvestmentsRange(startDate = null, endDate = null) {
   }
 
   const deleteTransaction = async (id) => {
+    forgetShared('investment_transactions')
     const { error } = await supabase.from('investment_transactions').delete().eq('id', id)
     if (!error) setTransactions((prev) => prev.filter((x) => x.id !== id))
     return { error }

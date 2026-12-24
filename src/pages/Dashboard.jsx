@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
 import { BarChart3, Camera, List, PieChart, Plus, Wallet, X } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
@@ -8,6 +7,7 @@ import { useSpace } from '../context/useSpace'
 import { firstNameOf } from '../lib/userDisplay'
 import { useCountUp } from '../lib/useCountUp'
 import { celebrateOnce } from '../lib/celebrate'
+import { hasFlag, setFlag } from '../lib/userFlags'
 import { categoryEmoji, DEFAULT_EMOJI } from '../lib/categoryEmoji'
 import { pickDashboardWin } from '../lib/dashboardWins'
 import { pickTopGoal, spendingAllowance } from '../lib/dashboardPace'
@@ -20,6 +20,8 @@ import { computeTrackerSummary, enabledTrackers, getTrackerIcon } from '../lib/t
 import { buildSpendingProfile } from '../lib/spendingProfile'
 import { useSpendingGamification } from '../lib/useSpendingGamification'
 import SpendingProfileGame from '../components/SpendingProfileGame'
+// The chart library is big and the chart is behind a toggle: load it on demand.
+const BudgetChart = lazy(() => import('../components/DashboardBudgetChart'))
 import SpendingInsightsCard from '../components/SpendingInsightsCard'
 import { buildSpendingInsights } from '../lib/spendingInsights'
 import TrackReminderBanner from '../components/TrackReminderBanner'
@@ -33,19 +35,6 @@ import { Card, ProgressBar, SectionTitle, Badge, MonthPicker, Spinner } from '..
 // Spending personality and badges are yours: everything you logged, in any space.
 const MINE = { space: 'mine' }
 
-const CustomTooltip = ({ active, payload, label }) => {
-  if (!active || !payload?.length) return null
-  return (
-    <div className="chart-tooltip">
-      <div className="chart-tooltip-title">{label}</div>
-      {payload.map(p => (
-        <div key={p.name} style={{ color: p.color }}>
-          {p.name}: UGX {fmt(p.value)}
-        </div>
-      ))}
-    </div>
-  )
-}
 
 const compactFmt = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 2 })
 
@@ -157,14 +146,15 @@ function TopGoalCard({ goal, progress, money }) {
   )
 }
 
-const winDismissKey = (key) => `earmark:win-dismissed:${key}`
-
+const winFlag = (key) => `win-dismissed:${key}`
+// Old device-only dismissals still count.
 function isWinDismissed(key) {
   try {
-    return Boolean(localStorage.getItem(winDismissKey(key)))
+    if (localStorage.getItem(`earmark:win-dismissed:${key}`)) return true
   } catch {
-    return false
+    // storage unavailable
   }
+  return hasFlag(winFlag(key))
 }
 
 /** A small win, shown until dismissed. Big ones also get confetti, once. */
@@ -189,8 +179,6 @@ function WinCard({ win, onDismiss }) {
   )
 }
 
-/** Neutral bar colour for budget targets — readable in light and dark themes. */
-const BUDGET_BAR = '#94a3b866'
 
 function useIsNarrow(query = '(max-width: 640px)') {
   const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia(query).matches)
@@ -372,11 +360,7 @@ export default function Dashboard() {
     celebrateOnce(win.id === 'month-closed' && !activeSpaceId ? `${user.id}:${month}` : winKey)
   }, [showWin, win, winKey, activeSpaceId, user?.id, month])
   const dismissWin = () => {
-    try {
-      localStorage.setItem(winDismissKey(winKey), '1')
-    } catch {
-      // storage unavailable — hide for this visit only
-    }
+    setFlag(winFlag(winKey))
     setDismissedWin(winKey)
   }
 
@@ -552,39 +536,9 @@ export default function Dashboard() {
           <Spinner />
         ) : budgetView === 'chart' && expenses.length > 0 ? (
           <>
-            <p className="chart-caption">
-              <span className="chart-swatch" style={{ background: BUDGET_BAR }} /> Budget
-              <span className="chart-swatch chart-swatch-actual" /> Actual
-            </p>
-            <div className="chart-wrap" style={isNarrow ? { height: Math.max(260, chartData.length * 44) } : undefined}>
-              <ResponsiveContainer width="100%" height="100%">
-                {isNarrow ? (
-                  <BarChart data={chartData} layout="vertical" barCategoryGap="22%" margin={{ left: 0, right: 8 }}>
-                    <XAxis type="number" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                    <YAxis type="category" dataKey="name" width={92} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[0, 4, 4, 0]} />
-                    <Bar dataKey="Actual" fill="var(--accent)" radius={[0, 4, 4, 0]}>
-                      {chartData.map((entry, i) => (
-                        <Cell key={i} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                ) : (
-                  <BarChart data={chartData} barCategoryGap="22%">
-                    <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[4, 4, 0, 0]} />
-                    <Bar dataKey="Actual" fill="var(--accent)" radius={[4, 4, 0, 0]}>
-                      {chartData.map((entry, i) => (
-                        <Cell key={i} fill={entry.color} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                )}
-              </ResponsiveContainer>
-            </div>
+            <Suspense fallback={<Spinner />}>
+              <BudgetChart data={chartData} narrow={isNarrow} />
+            </Suspense>
           </>
         ) : (
           <div className="dashboard-budget-list">
@@ -604,6 +558,8 @@ export default function Dashboard() {
                   <span className="breakdown-row-label">
                     {cat.category}
                     {unbudgeted && <Badge color="var(--amber)">not budgeted</Badge>}
+                    {/* Said in words too, not just in red. */}
+                    {over && <Badge color="var(--red)">over</Badge>}
                   </span>
                   <span className="breakdown-row-bar">
                     <ProgressBar

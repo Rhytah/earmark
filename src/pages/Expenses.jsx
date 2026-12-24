@@ -32,6 +32,7 @@ import { listRecurring, logRecurring } from '../lib/recurring'
 import { incomeSourceOptions } from '../lib/income'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
+import { confirmAction } from '../lib/confirm'
 
 function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   const [text, setText] = useState('')
@@ -293,7 +294,16 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
     setError('')
     try {
       if (editing) {
-        if (route.destination === 'transfer' && !window.confirm('Delete this expense? Moving your own money isn\'t spending.')) return
+        if (
+          route.destination === 'transfer' &&
+          !(await confirmAction({
+            title: 'Delete this expense?',
+            message: "Moving your own money between accounts isn't spending, so it shouldn't count against your budget.",
+            confirmLabel: 'Delete',
+            danger: true,
+          }))
+        )
+          return
         const err = await moveExpense(
           { ...initial, date: form.date, description, amount, payment_method: form.payment_method },
           route.destination === 'transfer' ? 'delete' : route.destination,
@@ -768,7 +778,9 @@ export default function Expenses() {
 
   useEffect(() => {
     // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11, ?q=coffee
+    // The URL is outside input that arrives after render, then gets cleared — an effect is right here.
     if (![...searchParams.keys()].length) return
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (searchParams.get('scan') === '1') setShowScan(true)
     if (searchParams.get('sms') === '1') setShowSms(true)
     if (searchParams.get('add') === '1') setShowForm(true)
@@ -784,6 +796,7 @@ export default function Expenses() {
     }
     const m = searchParams.get('month')
     if (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) setMonth(m)
+    /* eslint-enable react-hooks/set-state-in-effect */
     setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -814,7 +827,16 @@ export default function Expenses() {
       expenses.some((o) => o.id !== expense.id && o.receipt_path === expense.receipt_path)
     const losesReceipt = expense.receipt_path && !sharedReceipt
     // A deleted receipt file can't be brought back, so those still ask first.
-    if (losesReceipt && !window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})? Its receipt will be deleted too.`)) return
+    if (
+      losesReceipt &&
+      !(await confirmAction({
+        title: `Delete "${label}"?`,
+        message: `UGX ${fmt(expense.amount)}. Its receipt photo is deleted too and can't be brought back.`,
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    )
+      return
     setDeleting(expense.id)
     if (losesReceipt) {
       try {

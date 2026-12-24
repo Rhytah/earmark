@@ -7,6 +7,7 @@ import { fmt } from '../lib/constants'
 import { deleteSettlement, getBalances, getPeople, listSettlements, memberLabel, recordSettlement } from '../lib/sharedProfiles'
 import { settlePlan } from '../lib/settleUp'
 import { Btn, Card, SectionTitle, Spinner } from './UI'
+import { confirmAction } from '../lib/confirm'
 
 /** Who owes whom in a shared profile, and recording payments between members. */
 export default function SettleUpCard({ profile, compact = false }) {
@@ -81,7 +82,13 @@ export default function SettleUpCard({ profile, compact = false }) {
   }
 
   const undo = async (payment) => {
-    if (!window.confirm(`Remove the payment of UGX ${fmt(payment.amount)}?`)) return
+    const ok = await confirmAction({
+      title: `Remove the payment of UGX ${fmt(payment.amount)}?`,
+      message: 'Balances go back to how they were before it.',
+      confirmLabel: 'Remove',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await deleteSettlement(payment.id)
       await load()

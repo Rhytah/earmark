@@ -10,6 +10,7 @@ import { GOAL_STATUS, goalProgress } from '../lib/savingsProgress'
 import { addContribution, deleteContribution, deleteSavingsGoal, listSavingsGoals, saveSavingsGoal } from '../lib/savingsGoals'
 import SpaceSelect from './SpaceSelect'
 import { Badge, Btn, Card, EmptyState, ProgressBar, Spinner } from './UI'
+import { confirmAction } from '../lib/confirm'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -160,7 +161,13 @@ function GoalCard({ goal, onEdit }) {
   const history = goal.savings_contributions
 
   const remove = async () => {
-    if (!window.confirm(`Delete ${goal.name} and its ${history.length} contributions? Logged expenses are kept.`)) return
+    const ok = await confirmAction({
+      title: `Delete ${goal.name}?`,
+      message: `Its ${history.length} contribution${history.length === 1 ? '' : 's'} go too. Expenses you logged for it are kept.`,
+      confirmLabel: 'Delete goal',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await deleteSavingsGoal(goal.id)
       toast(`Deleted ${goal.name}`)

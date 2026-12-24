@@ -37,6 +37,7 @@ import { routeSmsTx } from '../lib/entryRouter'
 import { safeRef } from '../lib/smsImport'
 import MisfiledExpenses from '../components/MisfiledExpenses'
 import { Badge, Btn, Card, EmptyState, MetricCard, MonthPicker, SectionTitle, Spinner } from '../components/UI'
+import { confirmAction } from '../lib/confirm'
 
 const KIND_ORDER = ['deposit', 'buy', 'dividend', 'withdrawal', 'sell', 'fee']
 
@@ -545,9 +546,15 @@ function ActivityRow({ tx, deleting, onDelete }) {
           )}
           <button
             type="button"
-            onClick={() => {
+            onClick={async () => {
               const what = (TX_LABELS[tx.tx_type] || 'entry').toLowerCase()
-              if (window.confirm(`Delete this ${what} of UGX ${fmt(Math.abs(signed))}?`)) onDelete(tx.id)
+              const ok = await confirmAction({
+                title: `Delete this ${what}?`,
+                message: `UGX ${fmt(Math.abs(signed))} on ${tx.asset || 'this investment'}.`,
+                confirmLabel: 'Delete',
+                danger: true,
+              })
+              if (ok) onDelete(tx.id)
             }}
             disabled={deleting === tx.id}
             aria-label="Delete"

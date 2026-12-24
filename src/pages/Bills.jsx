@@ -20,6 +20,7 @@ import BillRow from '../components/BillRow'
 import BillRemindersPrompt from '../components/BillRemindersPrompt'
 import SpaceSelect from '../components/SpaceSelect'
 import { Btn, Card, EmptyState, SectionTitle, Spinner } from '../components/UI'
+import { confirmAction } from '../lib/confirm'
 
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -213,7 +214,13 @@ export default function Bills() {
   const monthlyIn = (items || []).filter((i) => i.active && i.kind === 'income').reduce((s, i) => s + monthlyEquivalent(i), 0)
 
   const remove = async (item) => {
-    if (!window.confirm(`Delete ${item.name}? Entries already logged from it are kept.`)) return
+    const ok = await confirmAction({
+      title: `Delete ${item.name}?`,
+      message: 'Reminders stop. Entries already logged from it are kept.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
     try {
       await deleteRecurring(item.id)
       toast(`Deleted ${item.name}`)

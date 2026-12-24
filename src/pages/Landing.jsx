@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { Activity, Camera, Lock, Sparkles } from 'lucide-react'
 import Login from './Login'
+import { startDemo } from '../lib/demo'
+import { OPEN_SIGNUP_KEY } from '../components/DemoBanner'
 
 const FEATURES = [
   {
@@ -82,9 +84,33 @@ function AppPreview() {
   )
 }
 
+function readOpenSignup() {
+  try {
+    const want = sessionStorage.getItem(OPEN_SIGNUP_KEY)
+    sessionStorage.removeItem(OPEN_SIGNUP_KEY)
+    return Boolean(want)
+  } catch {
+    return false
+  }
+}
+
 export default function Landing() {
-  const [authMode, setAuthMode] = useState('signin')
+  // Coming from the demo's "Create my own account": open on sign up.
+  const [authMode, setAuthMode] = useState(() => (readOpenSignup() ? 'signup' : 'signin'))
   const panelRef = useRef(null)
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoError, setDemoError] = useState('')
+
+  const tryDemo = async () => {
+    setDemoBusy(true)
+    setDemoError('')
+    try {
+      await startDemo()
+    } catch (err) {
+      setDemoError(err.message || 'Could not start the demo')
+      setDemoBusy(false)
+    }
+  }
 
   const openAuth = (mode) => {
     setAuthMode(mode)
@@ -121,6 +147,10 @@ export default function Landing() {
                 I already have an account
               </button>
             </div>
+            <button type="button" className="landing-demo" onClick={tryDemo} disabled={demoBusy}>
+              {demoBusy ? 'Setting up the demo…' : '👀 Just looking? Try it with sample data'}
+            </button>
+            {demoError && <p className="landing-demo-error">{demoError}</p>}
             <AppPreview />
           </div>
 

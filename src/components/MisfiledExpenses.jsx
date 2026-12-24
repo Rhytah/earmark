@@ -7,10 +7,13 @@ import { fmt } from '../lib/constants'
 import { findInvestmentTwin, suggestInvestment } from '../lib/entryRouter'
 import { moveExpense, recentOwnExpenses } from '../lib/entryMoves'
 import { Btn, Card } from './UI'
+import { confirmAction } from '../lib/confirm'
+import { hasFlag, setFlag } from '../lib/userFlags'
 
 const DISMISSED_KEY = 'earmark:misfiled-dismissed'
 const PREVIEW = 4
 
+// Device-only list from before; new dismissals also go to the account (userFlags).
 function readDismissed() {
   try {
     return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]'))
@@ -51,7 +54,7 @@ export default function MisfiledExpenses({ investmentTxs }) {
   const found = useMemo(() => {
     if (!expenses) return []
     return expenses
-      .filter((e) => !dismissed.has(e.id))
+      .filter((e) => !dismissed.has(e.id) && !hasFlag(`misfiled:${e.id}`))
       .map((e) => {
         const s = suggestInvestment({
           text: `${e.description || ''} ${e.category || ''}`,
@@ -70,12 +73,25 @@ export default function MisfiledExpenses({ investmentTxs }) {
   const dismiss = (id) => {
     const next = new Set(dismissed)
     next.add(id)
-    localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next].slice(-500)))
+    try {
+      localStorage.setItem(DISMISSED_KEY, JSON.stringify([...next].slice(-500)))
+    } catch {
+      // storage unavailable — the account copy still holds it
+    }
+    setFlag(`misfiled:${id}`)
     setDismissed(next)
   }
 
   const fix = async ({ expense, suggestion, twin }) => {
-    if (expense.receipt_path && !window.confirm('This expense has a receipt attached. The receipt stays behind if you go on. Continue?')) return
+    if (
+      expense.receipt_path &&
+      !(await confirmAction({
+        title: 'This expense has a receipt',
+        message: "The receipt photo stays behind on Expenses if you go on — it can't move with it.",
+        confirmLabel: 'Continue',
+      }))
+    )
+      return
     setBusyId(expense.id)
     const err = await moveExpense(expense, twin ? 'delete' : 'investment', {
       asset: suggestion.asset || expense.description || expense.category,
