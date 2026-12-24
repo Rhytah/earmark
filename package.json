@@ -11,7 +11,10 @@
     "preview": "vite preview",
     "app:sync": "vite build && cap sync",
     "app:android": "vite build && cap sync android && cap open android",
-    "app:ios": "vite build && cap sync ios && open -a Xcode ios/App/App.xcodeproj"
+    "app:ios": "vite build && cap sync ios && open -a Xcode ios/App/App.xcodeproj",
+    "dev:phone": "vite --host --port 5173 --strictPort",
+    "phone:ios": "cap run ios --live-reload --host $(ipconfig getifaddr en0) --port 5173",
+    "phone:android": "cap run android --live-reload --host $(ipconfig getifaddr en0) --port 5173"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
