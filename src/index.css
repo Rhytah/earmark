@@ -3548,7 +3548,9 @@ select option { background: var(--surface-solid); }
   height: 22px;
   margin: 0 auto var(--space-3);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--text) 85%, transparent);
+  /* A real notch is black in both themes; the hairline keeps it visible on dark screens */
+  background: #0b0b12;
+  box-shadow: 0 0 0 1px var(--border2);
 }
 .landing-phone-head {
   display: flex;
