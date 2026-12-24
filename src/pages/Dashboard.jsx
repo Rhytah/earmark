@@ -220,6 +220,16 @@ export default function Dashboard() {
   }, [expenses, monthlyIncome, budget, transactions, settings.investments_category])
 
   const typeColor = { fixed: 'var(--teal)', variable: 'var(--amber)', savings: 'var(--green)' }
+  const [budgetView, setBudgetView] = useState('list')
+  const [showAllCategories, setShowAllCategories] = useState(false)
+  // Most urgent first: over budget, then closest to the limit, then biggest spend.
+  const sortedCategories = useMemo(() => {
+    const rank = (c) => (c.type === 'unbudgeted' ? 1 : c.amount > 0 ? c.actual / c.amount : c.actual > 0 ? 2 : 0)
+    return [...byCategory].sort((a, b) => rank(b) - rank(a) || b.actual - a.actual)
+  }, [byCategory])
+  const CATEGORY_PREVIEW = 5
+  const visibleCategories = showAllCategories ? sortedCategories : sortedCategories.slice(0, CATEGORY_PREVIEW)
+  const hiddenCount = sortedCategories.length - CATEGORY_PREVIEW
   const investedThisMonth = transactions
     .filter((t) => t.tx_type === 'buy' || t.tx_type === 'deposit')
     .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
@@ -270,17 +280,6 @@ export default function Dashboard() {
         </div>
       </header>
 
-      <TrackReminderBanner />
-
-      {activeSpace && <SettleUpCard profile={activeSpace} compact />}
-
-      <UpcomingBillsCard />
-
-      {/* First week of a month: how last month went. */}
-      {month === getCurrentMonth() && new Date().getDate() <= 7 && (
-        <MonthReviewCard month={previousMonth(month)} compact />
-      )}
-
       <Card className="dashboard-hero">
         <div className="dashboard-hero-top">
           <div className="dashboard-hero-main">
@@ -310,11 +309,13 @@ export default function Dashboard() {
             </strong>
             <small>{expenses.length} expense{expenses.length === 1 ? '' : 's'}</small>
           </Link>
-          <Link to="/investments" className="dashboard-hero-stat">
-            <span>Invested</span>
-            <strong style={{ color: 'var(--accent)' }}>UGX {money(investedThisMonth)}</strong>
-            <small>this month</small>
-          </Link>
+          {!activeSpaceId && (
+            <Link to="/investments" className="dashboard-hero-stat">
+              <span>Invested</span>
+              <strong style={{ color: 'var(--accent)' }}>UGX {money(investedThisMonth)}</strong>
+              <small>this month</small>
+            </Link>
+          )}
         </div>
       </Card>
 
@@ -337,43 +338,143 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      <SpendingInsightsCard insights={spendingInsights} loading={historyLoading && !profileExpenses.length} />
-
-      {!loading && expenses.length === 0 && (
-        <Card style={{ marginBottom: '1.5rem', borderColor: 'var(--amber)' }}>
-          <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
-            No expenses for this month. If you just synced a sheet, use the <strong>month picker</strong> above — imported
-            rows only appear for the month they are dated in.
-          </p>
-        </Card>
+      {/* Things to act on — each hides itself when there is nothing to do. */}
+      <TrackReminderBanner />
+      {activeSpace && <SettleUpCard profile={activeSpace} compact />}
+      <UpcomingBillsCard />
+      {month === getCurrentMonth() && new Date().getDate() <= 7 && (
+        <MonthReviewCard month={previousMonth(month)} compact />
       )}
 
-      {!loading && otherSpend > 0 && (
-        <Card style={{ marginBottom: '1.5rem', borderColor: 'var(--amber)' }}>
-          <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
-            UGX {fmt(otherSpend)} this month is in{' '}
-            {offBudget.categories.length === 1 ? 'a category' : 'categories'} not in your budget
+      <Card style={{ marginBottom: '1.5rem' }}>
+        <div className="dashboard-budget-head">
+          <SectionTitle style={{ marginBottom: 0 }}>Budget</SectionTitle>
+          {expenses.length > 0 && (
+            <div className="dashboard-budget-toggle" role="tablist" aria-label="Budget view">
+              {[['list', 'List'], ['chart', 'Chart']].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={budgetView === id}
+                  className={budgetView === id ? 'active' : ''}
+                  onClick={() => setBudgetView(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {!loading && expenses.length === 0 && (
+          <p className="dashboard-note">
+            No expenses this month yet. Synced a sheet? Imported rows show in the month they&rsquo;re dated — use the month picker.
+          </p>
+        )}
+
+        {!loading && otherSpend > 0 && (
+          <p className="dashboard-note dashboard-note--warn">
+            UGX {fmt(otherSpend)} is in {offBudget.categories.length === 1 ? 'a category' : 'categories'} not in your budget
             {offBudget.categories.length > 0 && (
-              <>
-                {' '}(<strong>{offBudget.categories.slice(0, 5).join(', ')}</strong>
-                {offBudget.categories.length > 5 && ` and ${offBudget.categories.length - 5} more`})
-              </>
+              <> ({offBudget.categories.slice(0, 3).join(', ')}{offBudget.categories.length > 3 && ` +${offBudget.categories.length - 3}`})</>
             )}
-            . Add {offBudget.categories.length === 1 ? 'it' : 'them'} in <Link to="/settings#budget" className="inline-link">Settings → Budget</Link>
-            {offBudget.other > 0 && ', or change the category on those expenses'}
-            {offBudget.sheet > 0 && (
-              <>
-                {offBudget.other > 0 ? '. ' : ', or rename the '}
-                {offBudget.other > 0 && (
-                  <>UGX {fmt(offBudget.sheet)} of it came from your Google Sheet — rename the </>
-                )}
-                <strong>category</strong> column in your sheet to match your budget names
-              </>
-            )}
-            . It&rsquo;s shown as &ldquo;Other (not in budget)&rdquo; below.
+            .{' '}
+            <Link to="/settings#budget" className="inline-link">Add to budget</Link>
+            {offBudget.sheet > 0 && ' or rename the category column in your sheet'}.
           </p>
-        </Card>
-      )}
+        )}
+
+        {loading ? (
+          <Spinner />
+        ) : budgetView === 'chart' && expenses.length > 0 ? (
+          <>
+            <p className="chart-caption">
+              <span className="chart-swatch" style={{ background: BUDGET_BAR }} /> Budget
+              <span className="chart-swatch chart-swatch-actual" /> Actual
+            </p>
+            <div className="chart-wrap" style={isNarrow ? { height: Math.max(260, chartData.length * 44) } : undefined}>
+              <ResponsiveContainer width="100%" height="100%">
+                {isNarrow ? (
+                  <BarChart data={chartData} layout="vertical" barCategoryGap="22%" margin={{ left: 0, right: 8 }}>
+                    <XAxis type="number" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
+                    <YAxis type="category" dataKey="name" width={92} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[0, 4, 4, 0]} />
+                    <Bar dataKey="Actual" fill="var(--accent)" radius={[0, 4, 4, 0]}>
+                      {chartData.map((entry, i) => (
+                        <Cell key={i} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                ) : (
+                  <BarChart data={chartData} barCategoryGap="22%">
+                    <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="Actual" fill="var(--accent)" radius={[4, 4, 0, 0]}>
+                      {chartData.map((entry, i) => (
+                        <Cell key={i} fill={entry.color} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            </div>
+          </>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {visibleCategories.map((cat) => {
+              const unbudgeted = cat.type === 'unbudgeted'
+              const over = !unbudgeted && cat.actual > cat.amount
+              return (
+                <Link
+                  key={cat.category}
+                  className="breakdown-row"
+                  to={unbudgeted ? `/expenses?month=${month}` : `/expenses?category=${encodeURIComponent(cat.category)}&month=${month}`}
+                  title={`See ${cat.category} expenses`}
+                >
+                  <div className="breakdown-row-head">
+                    <div className="breakdown-row-name">
+                      <span className="breakdown-row-dot" style={{ background: cat.color }} />
+                      <span>{cat.category}</span>
+                      <Badge color={unbudgeted ? 'var(--amber)' : typeColor[cat.type]}>
+                        {unbudgeted ? 'not budgeted' : cat.type}
+                      </Badge>
+                    </div>
+                    <div className="breakdown-row-amount">
+                      <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{fmt(cat.actual)}</strong>
+                      {!unbudgeted && <span> / {fmt(cat.amount)}</span>}
+                      {!unbudgeted && (
+                        <span className="breakdown-row-pct" style={{ color: over ? 'var(--red)' : 'var(--muted)' }}>
+                          {cat.pct}%
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <ProgressBar
+                    value={unbudgeted ? 1 : cat.actual}
+                    max={unbudgeted ? 1 : cat.amount}
+                    color={unbudgeted ? 'var(--amber)' : over ? 'var(--red)' : cat.color}
+                  />
+                  {cat.fromInvestments > 0 && (
+                    <div className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</div>
+                  )}
+                  <ChevronRight size={14} className="breakdown-row-chevron" aria-hidden />
+                </Link>
+              )
+            })}
+            {hiddenCount > 0 && (
+              <button type="button" className="dashboard-show-more" onClick={() => setShowAllCategories((v) => !v)}>
+                {showAllCategories ? 'Show less' : `Show all ${sortedCategories.length} categories`}
+              </button>
+            )}
+          </div>
+        )}
+      </Card>
+
+      <SpendingInsightsCard insights={spendingInsights} loading={historyLoading && !profileExpenses.length} showWhere={false} />
 
       <SpendingProfileGame profile={spendingProfile} game={spendingGame} compact />
 
@@ -443,98 +544,6 @@ export default function Dashboard() {
           )}
         </Card>
       )}
-
-      {/* Chart */}
-      <Card style={{ marginBottom: '1.5rem' }}>
-        <SectionTitle style={{ marginBottom: 4 }}>Budget vs actual by category</SectionTitle>
-        <p className="chart-caption">
-          <span className="chart-swatch" style={{ background: BUDGET_BAR }} /> Budget
-          <span className="chart-swatch chart-swatch-actual" /> Actual (category colour)
-        </p>
-        {loading ? (
-          <Spinner />
-        ) : (
-          <div className="chart-wrap" style={isNarrow ? { height: Math.max(260, chartData.length * 44) } : undefined}>
-            <ResponsiveContainer width="100%" height="100%">
-              {isNarrow ? (
-                <BarChart data={chartData} layout="vertical" barCategoryGap="22%" margin={{ left: 0, right: 8 }}>
-                  <XAxis type="number" tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                  <YAxis type="category" dataKey="name" width={92} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="Actual" fill="var(--accent)" radius={[0, 4, 4, 0]}>
-                    {chartData.map((entry, i) => (
-                      <Cell key={i} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              ) : (
-                <BarChart data={chartData} barCategoryGap="22%">
-                  <XAxis dataKey="name" interval={0} tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Bar dataKey="Budget" fill={BUDGET_BAR} radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="Actual" fill="var(--accent)" radius={[4, 4, 0, 0]}>
-                    {chartData.map((entry, i) => (
-                      <Cell key={i} fill={entry.color} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              )}
-            </ResponsiveContainer>
-          </div>
-        )}
-      </Card>
-
-      {/* Category breakdown */}
-      <Card>
-        <SectionTitle style={{ marginBottom: 4 }}>Category breakdown</SectionTitle>
-        <p className="chart-caption">Tap a category to see its expenses.</p>
-        {loading ? <Spinner /> : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {byCategory.map((cat) => {
-              const unbudgeted = cat.type === 'unbudgeted'
-              const over = !unbudgeted && cat.actual > cat.amount
-              return (
-                <Link
-                  key={cat.category}
-                  className="breakdown-row"
-                  to={unbudgeted ? `/expenses?month=${month}` : `/expenses?category=${encodeURIComponent(cat.category)}&month=${month}`}
-                  title={`See ${cat.category} expenses`}
-                >
-                  <div className="breakdown-row-head">
-                    <div className="breakdown-row-name">
-                      <span className="breakdown-row-dot" style={{ background: cat.color }} />
-                      <span>{cat.category}</span>
-                      <Badge color={unbudgeted ? 'var(--amber)' : typeColor[cat.type]}>
-                        {unbudgeted ? 'not budgeted' : cat.type}
-                      </Badge>
-                    </div>
-                    <div className="breakdown-row-amount">
-                      <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{fmt(cat.actual)}</strong>
-                      {!unbudgeted && <span> / {fmt(cat.amount)}</span>}
-                      {!unbudgeted && (
-                        <span className="breakdown-row-pct" style={{ color: over ? 'var(--red)' : 'var(--muted)' }}>
-                          {cat.pct}%
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <ProgressBar
-                    value={unbudgeted ? 1 : cat.actual}
-                    max={unbudgeted ? 1 : cat.amount}
-                    color={unbudgeted ? 'var(--amber)' : over ? 'var(--red)' : cat.color}
-                  />
-                  {cat.fromInvestments > 0 && (
-                    <div className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</div>
-                  )}
-                  <ChevronRight size={14} className="breakdown-row-chevron" aria-hidden />
-                </Link>
-              )
-            })}
-          </div>
-        )}
-      </Card>
     </div>
   )
 }

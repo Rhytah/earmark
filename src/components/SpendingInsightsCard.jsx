@@ -41,8 +41,8 @@ function Change({ pct }) {
 }
 
 /** Dashboard: where the money goes, what you buy most, and your habits — in plain words. */
-export default function SpendingInsightsCard({ insights, loading }) {
-  const [tab, setTab] = useState('where')
+export default function SpendingInsightsCard({ insights, loading, showWhere = true }) {
+  const [tab, setTab] = useState(showWhere ? 'where' : 'buy')
 
   if (loading) {
     return (
@@ -75,10 +75,10 @@ export default function SpendingInsightsCard({ insights, loading }) {
 
       <div className="insights-tabs" role="tablist" aria-label="Spending insights">
         {[
-          ['where', 'Where it goes'],
+          showWhere && ['where', 'Where it goes'],
           ['buy', 'What you buy'],
           ['habits', `Habits${habits.length ? ` (${habits.length})` : ''}`],
-        ].map(([id, label]) => (
+        ].filter(Boolean).map(([id, label]) => (
           <button
             key={id}
             type="button"
