@@ -1631,11 +1631,81 @@ body {
 /* Dashboard profile teaser */
 .profile-teaser {
   display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin-bottom: 1.5rem;
+}
+
+.profile-teaser--closed {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.profile-teaser-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+
+.profile-teaser-toggle-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  font-size: 1.25rem;
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(107, 70, 193, 0.12), rgba(147, 197, 253, 0.2));
+  border: 1px solid rgba(107, 70, 193, 0.15);
+  flex-shrink: 0;
+}
+
+.profile-teaser-toggle-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-teaser-toggle-kicker {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.profile-teaser-toggle-title {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-teaser-toggle-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.profile-teaser:not(.profile-teaser--closed) .profile-teaser-toggle-chevron {
+  transform: rotate(180deg);
+}
+
+.profile-teaser-content {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  margin-bottom: 1.5rem;
   flex-wrap: wrap;
+  padding-top: 0.875rem;
+  border-top: 1px solid var(--border);
 }
 
 .profile-teaser-main {
@@ -5367,4 +5437,10 @@ a.insight-habit:hover {
   padding: 0;
   color: var(--accent);
   font-weight: 600;
+}
+
+/* The toggle row already shows the avatar, level and archetype. */
+.profile-teaser-content .profile-teaser-avatar,
+.profile-teaser-content .profile-teaser-kicker {
+  display: none;
 }
