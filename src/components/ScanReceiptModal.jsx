@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, FileUp, Paperclip, X } from 'lucide-react'
-import { scanReceipt } from '../lib/receiptScan'
+import { Camera, FileUp, Paperclip, Sparkles, X } from 'lucide-react'
+import { scanReceipt, scanReceiptWithAi } from '../lib/receiptScan'
 import { attachReceiptToExpense, uploadExpenseReceipt } from '../lib/expenseReceipts'
 import { Btn, Card } from './UI'
 
@@ -27,6 +27,8 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(null)
   const [scanNotes, setScanNotes] = useState('')
+  const [scanResult, setScanResult] = useState(null) // { source, amountFound }
+  const [scanFailed, setScanFailed] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -49,18 +51,21 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
     setFile(next)
     setForm(null)
     setScanNotes('')
+    setScanResult(null)
+    setScanFailed(false)
     setError('')
   }
 
-  const handleScan = async () => {
+  /** withAi: false = free, on this device; true = Claude (paid, daily limit). */
+  const handleScan = async (withAi = false) => {
     if (!file) {
       setError('Take a photo or upload a receipt photo/PDF first.')
       return
     }
-    setScanning(true)
+    setScanning(withAi ? 'ai' : 'device')
     setError('')
     try {
-      const result = await scanReceipt(file, { categories, paymentMethods })
+      const result = await (withAi ? scanReceiptWithAi : scanReceipt)(file, { categories, paymentMethods })
       setForm({
         date: result.date,
         category: result.category,
@@ -69,12 +74,21 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         payment_method: result.payment_method,
       })
       setScanNotes(result.notes || '')
+      setScanResult({ source: result.source, amountFound: result.amountFound })
+      setScanFailed(false)
     } catch (e) {
       setError(e?.message || 'Could not read receipt.')
+      if (!withAi) setScanFailed(true)
     } finally {
       setScanning(false)
     }
   }
+
+  const aiButton = (label) => (
+    <Btn variant="ghost" onClick={() => void handleScan(true)} disabled={Boolean(scanning) || saving} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <Sparkles size={14} /> {scanning === 'ai' ? 'Reading with AI…' : label}
+    </Btn>
+  )
 
   const handleSave = async () => {
     if (!form?.amount || Number.isNaN(Number(form.amount))) {
@@ -133,8 +147,8 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         {!form ? (
           <>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
-              Take a photo or upload a receipt photo/PDF. Text PDFs are read locally with readany; photos use AI when
-              available. Confirm before saving.
+              Take a photo or upload a receipt photo/PDF. Earmark reads it on your phone, free and private, then you
+              check the details before saving.
             </p>
             <div className="receipt-scan-actions">
               <button
@@ -190,18 +204,22 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
             )}
             {error && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 10 }}>{error}</div>}
             <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-              <Btn onClick={() => void handleScan()} disabled={scanning || !file}>
-                {scanning ? 'Reading receipt…' : 'Scan receipt'}
+              <Btn onClick={() => void handleScan()} disabled={Boolean(scanning) || !file}>
+                {scanning === 'device' ? 'Reading receipt…' : 'Scan receipt'}
               </Btn>
-              <Btn variant="ghost" onClick={onClose} disabled={scanning}>
-                Cancel
-              </Btn>
+              {scanFailed && file ? aiButton('Try with AI') : (
+                <Btn variant="ghost" onClick={onClose} disabled={Boolean(scanning)}>
+                  Cancel
+                </Btn>
+              )}
             </div>
           </>
         ) : (
           <>
             {scanNotes && (
-              <p style={{ fontSize: 12, color: 'var(--amber)', marginBottom: 12, lineHeight: 1.45 }}>{scanNotes}</p>
+              <p style={{ fontSize: 12, color: scanResult?.amountFound === false ? 'var(--amber)' : 'var(--muted)', marginBottom: 12, lineHeight: 1.45 }}>
+                {scanNotes}
+              </p>
             )}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {field('Date', <input type="date" value={form.date} onChange={(e) => setField('date', e.target.value)} />)}
@@ -248,9 +266,10 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
               <Btn onClick={() => void handleSave()} disabled={saving}>
                 {saving ? 'Saving…' : 'Save expense'}
               </Btn>
-              <Btn variant="ghost" onClick={() => setForm(null)} disabled={saving}>
+              <Btn variant="ghost" onClick={() => setForm(null)} disabled={saving || Boolean(scanning)}>
                 Scan again
               </Btn>
+              {scanResult?.source !== 'ai' && aiButton(scanResult?.amountFound === false ? 'Try with AI' : 'Not right? Read with AI')}
             </div>
           </>
         )}

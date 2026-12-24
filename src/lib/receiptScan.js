@@ -3,17 +3,9 @@ import { edgeFunctionErrorMessage } from './edgeFunctionErrors'
 import { parseExpenseDate } from './csvExpenses'
 import { readDocument } from './readanyClient'
 import { expenseFromDocumentText } from './receiptFromText'
-
-async function fileToBase64(file) {
-  const buf = await file.arrayBuffer()
-  let binary = ''
-  const bytes = new Uint8Array(buf)
-  const chunk = 0x8000
-  for (let i = 0; i < bytes.length; i += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunk))
-  }
-  return btoa(binary)
-}
+import { blobToBase64, recognizeReceiptText, shrinkImage } from './receiptOcr'
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 
 function matchFromList(raw, options, fallback) {
   const x = String(raw ?? '').trim()
@@ -49,20 +41,45 @@ export function normalizeScannedExpense(raw, { categories, paymentMethods }) {
     payment_method,
     confidence: raw?.confidence || 'medium',
     notes: raw?.notes || '',
+    amountFound: raw?.amountFound ?? (Number.isFinite(amount) && amount > 0),
   }
 }
 
 function isImageFile(file) {
   const name = String(file?.name || '').toLowerCase()
   const type = String(file?.type || '').toLowerCase()
-  return type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?)$/i.test(name)
+  return type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?|heic)$/i.test(name)
 }
 
-async function scanWithClaude(file, { categories, paymentMethods }) {
+/** First page of a scanned PDF as an image, so it can be read like a photo. */
+async function pdfFirstPageImage(file) {
+  GlobalWorkerOptions.workerSrc = pdfWorker
+  const pdf = await getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise
+  try {
+    const page = await pdf.getPage(1)
+    const base = page.getViewport({ scale: 1 })
+    const viewport = page.getViewport({ scale: Math.min(3, 2000 / Math.max(base.width, base.height)) })
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(viewport.width)
+    canvas.height = Math.round(viewport.height)
+    await page.render({ canvasContext: canvas.getContext('2d'), viewport, canvas }).promise
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+    if (!blob) throw new Error("Couldn't open that PDF.")
+    return blob
+  } finally {
+    void pdf.destroy()
+  }
+}
+
+/** Paid fallback: Claude reads the receipt. Photos are shrunk first (smaller, faster, under the size limit). */
+export async function scanReceiptWithAi(file, { categories, paymentMethods }) {
+  if (!file) throw new Error('Choose a receipt photo or PDF first.')
+  const image = isImageFile(file)
+  const blob = image ? await shrinkImage(file, 1600) : file
   const payload = {
-    name: file.name,
-    mimeType: file.type || (file.name?.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
-    contentBase64: await fileToBase64(file),
+    name: image ? 'receipt.jpg' : file.name,
+    mimeType: image ? 'image/jpeg' : file.type || 'application/pdf',
+    contentBase64: await blobToBase64(blob),
   }
 
   const { data, error } = await supabase.functions.invoke('receipt-scanner', {
@@ -70,62 +87,45 @@ async function scanWithClaude(file, { categories, paymentMethods }) {
   })
 
   if (error) {
-    throw new Error(
-      await edgeFunctionErrorMessage(
-        error,
-        data,
-        'Receipt scanner unavailable. Set a valid Anthropic key: supabase secrets set ANTHROPIC_API_KEY=your_key',
-      ),
-    )
+    throw new Error(await edgeFunctionErrorMessage(error, data, 'AI receipt reading is unavailable right now.'))
   }
-  if (data?.error) {
-    const extra = data.details ? ` ${String(data.details).slice(0, 200)}` : ''
-    throw new Error(String(data.error) + extra)
-  }
+  if (data?.error) throw new Error(String(data.error))
 
-  return normalizeScannedExpense(data, { categories, paymentMethods })
+  return { ...normalizeScannedExpense(data, { categories, paymentMethods }), source: 'ai' }
 }
 
 /**
- * Scan a receipt locally with readany when possible.
- * Photos / scanned pages have no text layer — those fall back to Claude vision.
+ * Free: read the receipt on this device, no AI.
+ *  - text PDFs: readany pulls the text out
+ *  - photos and scanned PDFs: on-device text recognition (see receiptOcr.js)
+ * Then plain rules find the total, date and shop (receiptFromText.js).
  */
 export async function scanReceipt(file, { categories, paymentMethods }) {
   if (!file) throw new Error('Choose a receipt photo or PDF first.')
+  const opts = { categories, paymentMethods }
 
-  // Photos never have a text layer — go straight to Claude.
+  let text = ''
+  let source = 'photo'
   if (isImageFile(file)) {
+    text = await recognizeReceiptText(file)
+  } else {
+    let doc = null
     try {
-      return await scanWithClaude(file, { categories, paymentMethods })
-    } catch (e) {
-      throw new Error(
-        `${e.message || 'Could not read photo.'} Tip: export a text PDF from your bank/merchant for offline reading with readany.`,
-      )
+      doc = await readDocument(file)
+    } catch {
+      doc = null
+    }
+    if (doc?.markdown?.trim() && !doc.needsOcr) {
+      text = doc.markdown
+      source = 'pdf'
+    } else {
+      text = await recognizeReceiptText(await pdfFirstPageImage(file))
     }
   }
 
-  try {
-    const doc = await readDocument(file)
-    if (doc.markdown?.trim() && !doc.needsOcr) {
-      const parsed = expenseFromDocumentText(doc.markdown, { categories, paymentMethods })
-      if (doc.unresolvedPages?.length) {
-        parsed.notes = `${parsed.notes || ''} Some pages needed OCR and were skipped.`.trim()
-        parsed.confidence = 'low'
-      }
-      return normalizeScannedExpense(parsed, { categories, paymentMethods })
-    }
-
-    // Scanned PDF / no text — Claude fallback
-    return await scanWithClaude(file, { categories, paymentMethods })
-  } catch (e) {
-    // If readany itself fails, still try Claude for PDFs
-    if (/ReadError|unsupported|too_large|password/i.test(String(e?.name || e?.kind || e?.message || ''))) {
-      try {
-        return await scanWithClaude(file, { categories, paymentMethods })
-      } catch (claudeErr) {
-        throw new Error(claudeErr.message || e.message || 'Could not read receipt.')
-      }
-    }
-    throw e
+  if (!text.trim()) {
+    throw new Error("Couldn't find any writing on this receipt. Try a sharper photo in good light, flat and filling the frame.")
   }
+  const parsed = expenseFromDocumentText(text, { ...opts, source })
+  return { ...normalizeScannedExpense(parsed, opts), source }
 }
