@@ -1,9 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, Camera, Lock, Sparkles } from 'lucide-react'
+import { Activity, Camera, Lock, Sparkles, X } from 'lucide-react'
 import Login from './Login'
 import { startDemo } from '../lib/demo'
 import { OPEN_SIGNUP_KEY } from '../components/DemoBanner'
 import { useCountUp } from '../lib/useCountUp'
+
+const STEPS = [
+  {
+    emoji: '🎯',
+    title: 'Set your monthly budget',
+    text: 'Tell Earmark what comes in and split it into pots: groceries, transport, savings and the rest.',
+  },
+  {
+    emoji: '✍️',
+    title: 'Log spending as you go',
+    text: 'Add an expense in a couple of taps, snap a receipt, or let it read your money SMS.',
+  },
+  {
+    emoji: '🌱',
+    title: 'See what’s left and grow',
+    text: 'Know what you can still spend today, then move leftovers into goals at month end.',
+  },
+]
 
 const FEATURES = [
   {
@@ -33,10 +51,10 @@ const FEATURES = [
 ]
 
 const PREVIEW_ROWS = [
-  { name: 'Groceries', pct: 60, color: '#ff8c5a' },
-  { name: 'Transport', pct: 63, color: '#38bdf8' },
-  { name: 'Dining & misc', pct: 41, color: '#ffb347' },
-  { name: 'Emergency fund', pct: 100, color: '#10b981' },
+  { name: 'Groceries', emoji: '🛒', pct: 60, color: '#ff8c5a' },
+  { name: 'Transport', emoji: '🚌', pct: 63, color: '#38bdf8' },
+  { name: 'Dining & misc', emoji: '🍽️', pct: 41, color: '#ffb347' },
+  { name: 'Emergency fund', emoji: '🛟', pct: 100, color: '#10b981' },
 ]
 
 const PREVIEW_TOASTS = [
@@ -48,7 +66,7 @@ const PREVIEW_TOASTS = [
 
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-/** Cycles the little toast under the preview, as if things are being logged. */
+/** Cycles the little toast beside the preview, as if things are being logged. */
 function usePreviewToast() {
   const [index, setIndex] = useState(0)
   useEffect(() => {
@@ -59,7 +77,7 @@ function usePreviewToast() {
   return index
 }
 
-/** Adds .is-visible to the element once it scrolls into view. */
+/** True once the element has scrolled into view (its children then animate in). */
 function useReveal() {
   const ref = useRef(null)
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
@@ -81,55 +99,137 @@ function useReveal() {
   return [ref, visible]
 }
 
-/** A small picture of the dashboard so visitors can see what they'll get. */
+/** A phone-sized picture of the dashboard so visitors can see what they'll get. */
 function AppPreview() {
-  const r = 30
+  const r = 26
   const c = 2 * Math.PI * r
   const amount = useCountUp(1222000, 1400)
   const pct = useCountUp(65, 1200)
   const toast = usePreviewToast()
+  const month = new Date().toLocaleString('en-US', { month: 'long' })
   return (
-    <div className="landing-preview-float">
-    <div className="landing-preview" aria-hidden>
-      <div className="landing-preview-top">
-        <div>
-          <div className="landing-preview-label">Left to spend</div>
-          <div className="landing-preview-amount">UGX {amount.toLocaleString('en-US')}</div>
-          <div className="landing-preview-mood">🎉 Ahead of pace this month</div>
+    <div className="landing-visual" aria-hidden>
+      <div className="landing-phone">
+        <div className="landing-phone-notch" />
+        <div className="landing-phone-head">
+          <span>Good morning 👋</span>
+          <b>{month}</b>
         </div>
-        <svg viewBox="0 0 80 80" width="76" height="76" className="landing-preview-ring">
-          <circle cx="40" cy="40" r={r} fill="none" stroke="var(--border2)" strokeWidth="8" />
-          <circle
-            cx="40"
-            cy="40"
-            r={r}
-            fill="none"
-            stroke="var(--green)"
-            strokeWidth="8"
-            strokeLinecap="round"
-            strokeDasharray={c}
-            strokeDashoffset={c * 0.35}
-            transform="rotate(-90 40 40)"
-          />
-          <text x="40" y="45" textAnchor="middle" fontSize="15" fontWeight="800" fill="var(--text)">
-            {pct}%
-          </text>
-        </svg>
-      </div>
-      <div className="landing-preview-rows">
-        {PREVIEW_ROWS.map((row, i) => (
-          <div key={row.name} className="landing-preview-row">
-            <span>{row.name}</span>
-            <div className="landing-preview-bar">
-              <i style={{ width: `${row.pct}%`, background: row.color, animationDelay: `${0.3 + i * 0.12}s` }} />
-            </div>
+        <div className="landing-phone-hero">
+          <div>
+            <div className="landing-preview-label">Left to spend</div>
+            <div className="landing-preview-amount">UGX {amount.toLocaleString('en-US')}</div>
+            <div className="landing-preview-mood">🎉 Ahead of pace</div>
           </div>
-        ))}
+          <svg viewBox="0 0 64 64" width="60" height="60" className="landing-preview-ring">
+            <circle cx="32" cy="32" r={r} fill="none" stroke="var(--border2)" strokeWidth="7" />
+            <circle
+              cx="32"
+              cy="32"
+              r={r}
+              fill="none"
+              stroke="var(--green)"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeDasharray={c}
+              strokeDashoffset={c * 0.35}
+              transform="rotate(-90 32 32)"
+            />
+            <text x="32" y="37" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--text)">
+              {pct}%
+            </text>
+          </svg>
+        </div>
+        <div className="landing-phone-tiles">
+          <div>
+            <small>Today</small>
+            <b>UGX 40,700</b>
+          </div>
+          <div>
+            <small>This week</small>
+            <b>UGX 284,900</b>
+          </div>
+        </div>
+        <div className="landing-phone-title">Budget</div>
+        <div className="landing-preview-rows">
+          {PREVIEW_ROWS.map((row, i) => (
+            <div key={row.name} className="landing-preview-row">
+              <span>
+                {row.emoji} {row.name}
+              </span>
+              <div className="landing-preview-bar">
+                <i style={{ width: `${row.pct}%`, background: row.color, animationDelay: `${0.5 + i * 0.12}s` }} />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
-      <div key={toast} className={`landing-preview-toast${toast ? ' is-next' : ''}`}>
+      <div className="landing-chip landing-chip--private">🔒 Only you see this</div>
+      <div key={toast} className={`landing-chip landing-chip--toast${toast ? ' is-next' : ''}`}>
         {PREVIEW_TOASTS[toast]}
       </div>
     </div>
+  )
+}
+
+/** "Try it with sample data": signs in to a throwaway demo account. */
+function DemoLink({ label = '👀 Just looking? Try it with sample data' }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const tryDemo = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await startDemo()
+    } catch (err) {
+      setError(err.message || 'Could not start the demo')
+      setBusy(false)
+    }
+  }
+  return (
+    <>
+      <button type="button" className="landing-demo" onClick={tryDemo} disabled={busy}>
+        {busy ? 'Setting up the demo…' : label}
+      </button>
+      {error && <p className="landing-demo-error">{error}</p>}
+    </>
+  )
+}
+
+/** Sign in / sign up in a dialog over the page (a bottom sheet on phones). */
+function AuthDialog({ mode, onClose }) {
+  const dialogRef = useRef(null)
+  useEffect(() => {
+    const opener = document.activeElement
+    const { overflow } = document.body.style
+    document.body.style.overflow = 'hidden'
+    // Focus the first field, falling back to the dialog itself.
+    const first = dialogRef.current?.querySelector('input')
+    ;(first || dialogRef.current)?.focus()
+    const onKey = (e) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = overflow
+      window.removeEventListener('keydown', onKey)
+      opener?.focus?.()
+    }
+  }, [onClose])
+
+  return (
+    <div className="landing-auth-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div
+        ref={dialogRef}
+        className="landing-auth-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'signup' ? 'Create your account' : 'Sign in'}
+        tabIndex={-1}
+      >
+        <button type="button" className="landing-auth-close" onClick={onClose} aria-label="Close">
+          <X size={18} />
+        </button>
+        <Login embedded initialMode={mode} />
+      </div>
     </div>
   )
 }
@@ -144,29 +244,15 @@ function readOpenSignup() {
   }
 }
 
+const reveal = (visible) => `landing-reveal${visible ? ' is-visible' : ''}`
+
 export default function Landing() {
-  // Coming from the demo's "Create my own account": open on sign up.
-  const [authMode, setAuthMode] = useState(() => (readOpenSignup() ? 'signup' : 'signin'))
-  const panelRef = useRef(null)
-  const [demoBusy, setDemoBusy] = useState(false)
-  const [demoError, setDemoError] = useState('')
+  // Coming from the demo's "Create my own account": open straight on sign up.
+  const [authMode, setAuthMode] = useState(() => (readOpenSignup() ? 'signup' : null))
+  const [stepsRef, stepsVisible] = useReveal()
   const [featuresRef, featuresVisible] = useReveal()
-
-  const tryDemo = async () => {
-    setDemoBusy(true)
-    setDemoError('')
-    try {
-      await startDemo()
-    } catch (err) {
-      setDemoError(err.message || 'Could not start the demo')
-      setDemoBusy(false)
-    }
-  }
-
-  const openAuth = (mode) => {
-    setAuthMode(mode)
-    panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }
+  const [bandRef, bandVisible] = useReveal()
+  const [closeAuth] = useState(() => () => setAuthMode(null))
 
   return (
     <div className="landing">
@@ -174,7 +260,7 @@ export default function Landing() {
         <div className="landing-brand">
           <span className="landing-brand-icon" aria-hidden>💰</span> Earmark
         </div>
-        <button type="button" className="landing-nav-link" onClick={() => openAuth('signin')}>
+        <button type="button" className="landing-nav-link" onClick={() => setAuthMode('signin')}>
           Sign in
         </button>
       </header>
@@ -191,47 +277,84 @@ export default function Landing() {
               and build habits that make next month easier.
             </p>
             <div className="landing-ctas">
-              <button type="button" className="landing-cta" onClick={() => openAuth('signup')}>
+              <button type="button" className="landing-cta" onClick={() => setAuthMode('signup')}>
                 Get started — it’s free
               </button>
-              <button type="button" className="landing-cta-ghost" onClick={() => openAuth('signin')}>
+              <button type="button" className="landing-cta-ghost" onClick={() => setAuthMode('signin')}>
                 I already have an account
               </button>
             </div>
-            <button type="button" className="landing-demo" onClick={tryDemo} disabled={demoBusy}>
-              {demoBusy ? 'Setting up the demo…' : '👀 Just looking? Try it with sample data'}
-            </button>
-            {demoError && <p className="landing-demo-error">{demoError}</p>}
-            <AppPreview />
+            <DemoLink />
           </div>
+          <AppPreview />
+        </section>
 
-          <div className="landing-auth" ref={panelRef}>
-            {/* key resets the form when a CTA switches between sign in and sign up */}
-            <Login key={authMode} embedded initialMode={authMode} />
+        <section className="landing-section" aria-labelledby="how-title">
+          <div className="landing-section-head">
+            <p className="landing-eyebrow">How it works</p>
+            <h2 id="how-title" className="landing-section-title">
+              A budget in three calm steps
+            </h2>
+          </div>
+          <ol ref={stepsRef} className={`landing-steps ${reveal(stepsVisible)}`}>
+            {STEPS.map((s, i) => (
+              <li key={s.title} className="landing-step" style={{ '--i': i }}>
+                <span className="landing-step-num">{i + 1}</span>
+                <span className="landing-step-emoji" aria-hidden>
+                  {s.emoji}
+                </span>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="landing-section" aria-labelledby="features-title">
+          <div className="landing-section-head">
+            <p className="landing-eyebrow">Why Earmark</p>
+            <h2 id="features-title" className="landing-section-title">
+              Everything in one calm place
+            </h2>
+          </div>
+          <div ref={featuresRef} className={`landing-features ${reveal(featuresVisible)}`}>
+            {FEATURES.map((f, i) => {
+              const Icon = f.icon
+              return (
+                <div key={f.title} className="landing-feature" style={{ '--feature': f.color, '--i': i }}>
+                  <span className="landing-feature-icon">
+                    <Icon size={20} />
+                  </span>
+                  <h3>{f.title}</h3>
+                  <p>{f.text}</p>
+                </div>
+              )
+            })}
           </div>
         </section>
 
-        <section
-          ref={featuresRef}
-          className={`landing-features${featuresVisible ? ' is-visible' : ''}`}
-          aria-label="What Earmark does"
-        >
-          {FEATURES.map((f, i) => {
-            const Icon = f.icon
-            return (
-              <div key={f.title} className="landing-feature" style={{ '--feature': f.color, '--i': i }}>
-                <span className="landing-feature-icon">
-                  <Icon size={20} />
-                </span>
-                <h2>{f.title}</h2>
-                <p>{f.text}</p>
-              </div>
-            )
-          })}
+        <section ref={bandRef} className={`landing-band ${reveal(bandVisible)}`} aria-labelledby="band-title">
+          <h2 id="band-title" className="landing-band-title">
+            Start your first budget in two minutes
+          </h2>
+          <p className="landing-band-text">Free, private, and made for everyday budgets in UGX.</p>
+          <div className="landing-band-actions">
+            <button type="button" className="landing-band-cta" onClick={() => setAuthMode('signup')}>
+              Get started — it’s free
+            </button>
+            <DemoLink label="Or try it with sample data" />
+          </div>
         </section>
       </main>
 
-      <footer className="landing-footer">Made for everyday budgets · UGX</footer>
+      <footer className="landing-footer">
+        <span className="landing-footer-brand">
+          <span aria-hidden>💰</span> Earmark
+        </span>
+        <span>Made for everyday budgets · UGX</span>
+      </footer>
+
+      {authMode && <AuthDialog key={authMode} mode={authMode} onClose={closeAuth} />}
     </div>
   )
 }
