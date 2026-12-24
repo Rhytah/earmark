@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
-import { Camera, ChevronRight, PieChart, Plus, Wallet } from 'lucide-react'
+import { Camera, ChevronRight, PieChart, Plus, Wallet, X } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
 import { firstNameOf } from '../lib/userDisplay'
 import { useCountUp } from '../lib/useCountUp'
 import { celebrateOnce } from '../lib/celebrate'
+import { categoryEmoji } from '../lib/categoryEmoji'
+import { pickDashboardWin } from '../lib/dashboardWins'
 import { useExpenses, useIncome, useInvestments, useTrackerLogsBatch, useExpensesHistory } from '../lib/hooks'
 import { budgetLineAmount, fmt, getCurrentMonth } from '../lib/constants'
 import { monthIncomeView } from '../lib/income'
@@ -30,17 +32,8 @@ const MINE = { space: 'mine' }
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null
   return (
-    <div
-      style={{
-        background: 'var(--surface-solid)',
-        border: '1px solid var(--border2)',
-        borderRadius: 'var(--radius-sm)',
-        padding: '10px 14px',
-        fontSize: 12,
-        boxShadow: 'var(--shadow-sm)',
-      }}
-    >
-      <div style={{ fontWeight: 600, marginBottom: 4 }}>{label}</div>
+    <div className="chart-tooltip">
+      <div className="chart-tooltip-title">{label}</div>
       {payload.map(p => (
         <div key={p.name} style={{ color: p.color }}>
           {p.name}: UGX {fmt(p.value)}
@@ -103,6 +96,32 @@ function UsageRing({ pct }) {
         <strong>{Math.round(pct)}%</strong>
         <span>used</span>
       </div>
+    </div>
+  )
+}
+
+const winDismissKey = (key) => `earmark:win-dismissed:${key}`
+
+function isWinDismissed(key) {
+  try {
+    return Boolean(localStorage.getItem(winDismissKey(key)))
+  } catch {
+    return false
+  }
+}
+
+/** A small win, shown until dismissed. Big ones also get confetti, once. */
+function WinCard({ win, onDismiss }) {
+  return (
+    <div className={`dashboard-win dashboard-win--${win.id}`} role="status">
+      <span className="dashboard-win-emoji" aria-hidden>{win.emoji}</span>
+      <div className="dashboard-win-body">
+        <strong>{win.title}</strong>
+        <span>{win.text}</span>
+      </div>
+      <button type="button" className="dashboard-win-close" onClick={onDismiss} aria-label="Dismiss">
+        <X size={16} />
+      </button>
     </div>
   )
 }
@@ -219,7 +238,6 @@ export default function Dashboard() {
     return { totalSpend, remaining, byCategory, chartData, otherSpend, offBudget }
   }, [expenses, monthlyIncome, budget, transactions, settings.investments_category])
 
-  const typeColor = { fixed: 'var(--teal)', variable: 'var(--amber)', savings: 'var(--green)' }
   const [budgetView, setBudgetView] = useState('list')
   const [showAllCategories, setShowAllCategories] = useState(false)
   // Most urgent first: over budget, then closest to the limit, then biggest spend.
@@ -240,11 +258,31 @@ export default function Dashboard() {
   const money = (n) => (isNarrow ? compactFmt.format(n) : fmt(n))
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
 
-  // A finished month that ended with money left gets a one-time celebration.
-  const monthClosedWell = !loading && month < getCurrentMonth() && monthlyIncome > 0 && remaining > 0
+  // One small win at a time: a month closed in the green, every category under
+  // its limit, a no-spend day. Shown until dismissed; the big ones get confetti once.
+  const win = useMemo(
+    () =>
+      loading
+        ? null
+        : pickDashboardWin({ month, income: monthlyIncome, remaining, categories: byCategory, expenses }),
+    [loading, month, monthlyIncome, remaining, byCategory, expenses],
+  )
+  const winKey = win && user?.id ? `${user.id}:${activeSpaceId || 'mine'}:${win.key}` : null
+  const [dismissedWin, setDismissedWin] = useState(null)
+  const showWin = Boolean(winKey) && dismissedWin !== winKey && !isWinDismissed(winKey)
   useEffect(() => {
-    if (monthClosedWell && user?.id) celebrateOnce(`${user.id}:${month}`)
-  }, [monthClosedWell, month, user?.id])
+    if (!showWin || !win?.confetti) return
+    // Keep the old key for closed months so nobody gets the same confetti twice.
+    celebrateOnce(win.id === 'month-closed' && !activeSpaceId ? `${user.id}:${month}` : winKey)
+  }, [showWin, win, winKey, activeSpaceId, user?.id, month])
+  const dismissWin = () => {
+    try {
+      localStorage.setItem(winDismissKey(winKey), '1')
+    } catch {
+      // storage unavailable — hide for this visit only
+    }
+    setDismissedWin(winKey)
+  }
 
   const spendingProfile = useMemo(
     () => buildSpendingProfile(profileExpenses, { salary: monthlyIncome, budget }),
@@ -319,6 +357,8 @@ export default function Dashboard() {
         </div>
       </Card>
 
+      {showWin && <WinCard win={win} onDismiss={dismissWin} />}
+
       <div className="dashboard-quick-actions">
         <Link to="/expenses?add=1" className="dashboard-quick-action" style={{ '--qa': 'var(--accent)' }}>
           <span className="dashboard-quick-icon"><Plus size={18} /></span>
@@ -346,9 +386,9 @@ export default function Dashboard() {
         <MonthReviewCard month={previousMonth(month)} compact />
       )}
 
-      <Card style={{ marginBottom: '1.5rem' }}>
+      <Card className="dashboard-section">
         <div className="dashboard-budget-head">
-          <SectionTitle style={{ marginBottom: 0 }}>Budget</SectionTitle>
+          <SectionTitle>Budget</SectionTitle>
           {expenses.length > 0 && (
             <div className="dashboard-budget-toggle" role="tablist" aria-label="Budget view">
               {[['list', 'List'], ['chart', 'Chart']].map(([id, label]) => (
@@ -424,7 +464,7 @@ export default function Dashboard() {
             </div>
           </>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="dashboard-budget-list">
             {visibleCategories.map((cat) => {
               const unbudgeted = cat.type === 'unbudgeted'
               const over = !unbudgeted && cat.actual > cat.amount
@@ -437,11 +477,11 @@ export default function Dashboard() {
                 >
                   <div className="breakdown-row-head">
                     <div className="breakdown-row-name">
-                      <span className="breakdown-row-dot" style={{ background: cat.color }} />
-                      <span>{cat.category}</span>
-                      <Badge color={unbudgeted ? 'var(--amber)' : typeColor[cat.type]}>
-                        {unbudgeted ? 'not budgeted' : cat.type}
-                      </Badge>
+                      <span className="breakdown-row-emoji" style={{ '--cat': cat.color }} aria-hidden>
+                        {categoryEmoji(cat.category, cat)}
+                      </span>
+                      <span className="breakdown-row-label">{cat.category}</span>
+                      {unbudgeted && <Badge color="var(--amber)">not budgeted</Badge>}
                     </div>
                     <div className="breakdown-row-amount">
                       <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{fmt(cat.actual)}</strong>
@@ -479,10 +519,10 @@ export default function Dashboard() {
       <SpendingProfileGame profile={spendingProfile} game={spendingGame} compact />
 
       {trackers.length > 0 && (
-        <Card style={{ marginBottom: '1.5rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: 8 }}>
-            <SectionTitle style={{ marginBottom: 0 }}>Personal trackers</SectionTitle>
-            <Link to="/trackers" style={{ fontSize: 13, color: 'var(--accent)', fontWeight: 600, textDecoration: 'none' }}>
+        <Card className="dashboard-section">
+          <div className="dashboard-budget-head">
+            <SectionTitle>Personal trackers</SectionTitle>
+            <Link to="/trackers" className="inline-link">
               View all
             </Link>
           </div>
@@ -509,16 +549,16 @@ export default function Dashboard() {
                       </div>
                     </div>
                     {stats.isCurrentMonth && stats.weekCount != null && (
-                      <div style={{ marginBottom: 10 }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+                      <div className="dashboard-tracker-progress">
+                        <div className="dashboard-tracker-progress-label">
                           <span>This week</span>
                           <span>{stats.weekCount} / {stats.targetPerWeek}</span>
                         </div>
                         <ProgressBar value={stats.weekCount} max={stats.targetPerWeek} color="var(--teal)" height={6} />
                       </div>
                     )}
-                    <div style={{ marginBottom: stats.unspent > 0 ? 8 : 0 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--muted)', marginBottom: 4 }}>
+                    <div className="dashboard-tracker-progress">
+                      <div className="dashboard-tracker-progress-label">
                         <span>This month</span>
                         <span>
                           {stats.count}
@@ -533,7 +573,7 @@ export default function Dashboard() {
                       />
                     </div>
                     {stats.unspent > 0 && (
-                      <div style={{ fontSize: 11, color: 'var(--green)', fontWeight: 600 }}>
+                      <div className="dashboard-tracker-unspent">
                         UGX {fmt(stats.unspent)} unspent
                       </div>
                     )}
