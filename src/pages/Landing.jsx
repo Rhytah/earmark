@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Activity, Camera, Lock, Sparkles } from 'lucide-react'
 import Login from './Login'
 import { startDemo } from '../lib/demo'
 import { OPEN_SIGNUP_KEY } from '../components/DemoBanner'
+import { useCountUp } from '../lib/useCountUp'
 
 const FEATURES = [
   {
@@ -38,16 +39,62 @@ const PREVIEW_ROWS = [
   { name: 'Emergency fund', pct: 100, color: '#10b981' },
 ]
 
-/** A small, static picture of the dashboard so visitors can see what they'll get. */
+const PREVIEW_TOASTS = [
+  '✓ Added Market run · UGX 96,000',
+  '🎯 Emergency fund is full!',
+  '🔥 5-day no-spend streak',
+  '✓ Added Boda to work · UGX 7,000',
+]
+
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Cycles the little toast under the preview, as if things are being logged. */
+function usePreviewToast() {
+  const [index, setIndex] = useState(0)
+  useEffect(() => {
+    if (reducedMotion()) return undefined
+    const id = setInterval(() => setIndex((i) => (i + 1) % PREVIEW_TOASTS.length), 3400)
+    return () => clearInterval(id)
+  }, [])
+  return index
+}
+
+/** Adds .is-visible to the element once it scrolls into view. */
+function useReveal() {
+  const ref = useRef(null)
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined')
+  useEffect(() => {
+    const el = ref.current
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setVisible(true)
+          io.disconnect()
+        }
+      },
+      { threshold: 0.15 },
+    )
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+  return [ref, visible]
+}
+
+/** A small picture of the dashboard so visitors can see what they'll get. */
 function AppPreview() {
   const r = 30
   const c = 2 * Math.PI * r
+  const amount = useCountUp(1222000, 1400)
+  const pct = useCountUp(65, 1200)
+  const toast = usePreviewToast()
   return (
+    <div className="landing-preview-float">
     <div className="landing-preview" aria-hidden>
       <div className="landing-preview-top">
         <div>
           <div className="landing-preview-label">Left to spend</div>
-          <div className="landing-preview-amount">UGX 1,222,000</div>
+          <div className="landing-preview-amount">UGX {amount.toLocaleString('en-US')}</div>
           <div className="landing-preview-mood">🎉 Ahead of pace this month</div>
         </div>
         <svg viewBox="0 0 80 80" width="76" height="76" className="landing-preview-ring">
@@ -65,7 +112,7 @@ function AppPreview() {
             transform="rotate(-90 40 40)"
           />
           <text x="40" y="45" textAnchor="middle" fontSize="15" fontWeight="800" fill="var(--text)">
-            65%
+            {pct}%
           </text>
         </svg>
       </div>
@@ -79,7 +126,10 @@ function AppPreview() {
           </div>
         ))}
       </div>
-      <div className="landing-preview-toast">✓ Added Market run · UGX 96,000</div>
+      <div key={toast} className={`landing-preview-toast${toast ? ' is-next' : ''}`}>
+        {PREVIEW_TOASTS[toast]}
+      </div>
+    </div>
     </div>
   )
 }
@@ -100,6 +150,7 @@ export default function Landing() {
   const panelRef = useRef(null)
   const [demoBusy, setDemoBusy] = useState(false)
   const [demoError, setDemoError] = useState('')
+  const [featuresRef, featuresVisible] = useReveal()
 
   const tryDemo = async () => {
     setDemoBusy(true)
@@ -121,7 +172,7 @@ export default function Landing() {
     <div className="landing">
       <header className="landing-nav">
         <div className="landing-brand">
-          <span aria-hidden>💰</span> Earmark
+          <span className="landing-brand-icon" aria-hidden>💰</span> Earmark
         </div>
         <button type="button" className="landing-nav-link" onClick={() => openAuth('signin')}>
           Sign in
@@ -160,11 +211,15 @@ export default function Landing() {
           </div>
         </section>
 
-        <section className="landing-features" aria-label="What Earmark does">
-          {FEATURES.map((f) => {
+        <section
+          ref={featuresRef}
+          className={`landing-features${featuresVisible ? ' is-visible' : ''}`}
+          aria-label="What Earmark does"
+        >
+          {FEATURES.map((f, i) => {
             const Icon = f.icon
             return (
-              <div key={f.title} className="landing-feature" style={{ '--feature': f.color }}>
+              <div key={f.title} className="landing-feature" style={{ '--feature': f.color, '--i': i }}>
                 <span className="landing-feature-icon">
                   <Icon size={20} />
                 </span>
