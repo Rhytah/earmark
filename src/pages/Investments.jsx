@@ -6,12 +6,15 @@ import {
   Plus,
   X,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   TrendingUp,
+  TrendingDown,
   ArrowDownLeft,
   ArrowUpRight,
+  FileText,
 } from 'lucide-react'
-import { useInsurancePolicies, useInvestments } from '../lib/hooks'
+import { useInsurancePolicies, useInvestmentsRange } from '../lib/hooks'
 import {
   parseInvestmentStatementFile,
   parseInvestmentStatementInput,
@@ -20,15 +23,23 @@ import { analyzeInsuranceDocuments, removeInsuranceDocs, savePolicyAnalyses, upl
 import {
   formatActivityDate,
   identifyInvestmentProvider,
-  monthInvestmentsView,
-  providerFilterOptions,
+  monthFlows,
+  portfolioView,
   TX_COLORS,
+  TX_KIND_HINTS,
   TX_LABELS,
   TX_TYPES,
-  txDisplayAmount,
+  investmentDelta,
 } from '../lib/investmentsView'
 import { fmt, getCurrentMonth } from '../lib/constants'
+import { parseSmsMessage } from '../lib/smsTransactions'
+import { routeSmsTx } from '../lib/entryRouter'
+import { safeRef } from '../lib/smsImport'
+import MisfiledExpenses from '../components/MisfiledExpenses'
 import { Badge, Btn, Card, EmptyState, MetricCard, MonthPicker, SectionTitle, Spinner } from '../components/UI'
+import { confirmAction } from '../lib/confirm'
+
+const KIND_ORDER = ['deposit', 'buy', 'dividend', 'withdrawal', 'sell', 'fee']
 
 function UploadModal({ onClose, onImport }) {
   const [text, setText] = useState('')
@@ -202,28 +213,66 @@ function UploadModal({ onClose, onImport }) {
   )
 }
 
-function AddTransactionModal({ onClose, onAdd }) {
+function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
   const today = new Date().toISOString().slice(0, 10)
   const [form, setForm] = useState({
     date: today,
-    asset: '',
+    asset: initialName,
     tx_type: 'deposit',
     amount: '',
     notes: '',
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+  const [fromMessage, setFromMessage] = useState(null)
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
+  const kinds = KIND_ORDER.map((id) => TX_TYPES.find((t) => t.id === id)).filter(Boolean)
 
-  const handleSubmit = async () => {
+  // Paste an SMS or email line: fill the form from it, and say so when it isn't an investment.
+  const readMessage = (text) => {
+    setMessage(text)
+    if (!text.trim()) {
+      setFromMessage(null)
+      return
+    }
+    const tx = parseSmsMessage(text, { today })
+    if (tx.kind === 'skip' || !tx.amount) {
+      setFromMessage({ ok: false, note: tx.skipReason ? `Couldn't use it: ${tx.skipReason.toLowerCase()}.` : "Couldn't find an amount in that message." })
+      return
+    }
+    const route = routeSmsTx(tx)
+    const tx_type = route?.tx_type || (tx.kind === 'income' ? 'withdrawal' : 'deposit')
+    setForm((f) => ({
+      ...f,
+      date: tx.date || f.date,
+      amount: String(tx.amount),
+      tx_type,
+      asset: f.asset || route?.asset || tx.counterparty || '',
+      notes: f.notes || tx.counterparty || '',
+      ref: tx.ref || '',
+    }))
+    setFromMessage(
+      route
+        ? { ok: true, note: `Filled in from the message: ${TX_LABELS[tx_type].toLowerCase()} of UGX ${fmt(tx.amount)}${route.asset ? ` with ${route.asset}` : ''}.` }
+        : {
+            ok: true,
+            warn: true,
+            note: `Filled in UGX ${fmt(tx.amount)}${tx.counterparty ? ` (${tx.counterparty})` : ''}, but this doesn't look like an investment. If it was everyday ${tx.kind === 'income' ? 'income' : 'spending'}, log it on the ${tx.kind === 'income' ? 'Income' : 'Expenses'} page instead.`,
+          },
+    )
+  }
+
+  const handleSubmit = async (e) => {
+    e?.preventDefault()
     const amount = Number(form.amount)
     if (!form.asset.trim()) {
-      setError('Enter an investment or policy name')
+      setError('Which investment or policy is this for?')
       return
     }
     if (!amount || amount <= 0) {
-      setError('Enter a valid amount')
+      setError('Enter an amount above zero')
       return
     }
     setSaving(true)
@@ -237,6 +286,7 @@ function AddTransactionModal({ onClose, onAdd }) {
         amount: signed,
         notes: form.notes.trim() || 'Manual entry',
         source: 'manual',
+        trans_no: form.ref ? safeRef(form.ref).slice(0, 100) || null : null,
       },
     ])
     setSaving(false)
@@ -244,55 +294,96 @@ function AddTransactionModal({ onClose, onAdd }) {
     else onClose()
   }
 
-  const field = (label, children) => (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <label style={{ fontSize: 12, color: 'var(--muted)', fontWeight: 600 }}>{label}</label>
-      {children}
-    </div>
-  )
-
   return (
     <div className="modal-backdrop" role="presentation">
-      <Card className="modal-card" style={{ maxWidth: 440 }}>
+      <Card className="modal-card" style={{ maxWidth: 460 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <span style={{ fontWeight: 700, fontSize: 16 }}>Log investment activity</span>
-          <button type="button" onClick={onClose} style={{ background: 'none', color: 'var(--muted)', padding: 4 }}>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>Add investment activity</span>
+          <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', color: 'var(--muted)', padding: 4 }}>
             <X size={18} />
           </button>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {field('Date', <input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />)}
-          {field(
-            'Investment / policy',
+        <form onSubmit={(e) => void handleSubmit(e)} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <details className="inv-paste" open={Boolean(message)}>
+            <summary>Paste a message instead</summary>
+            <textarea
+              rows={3}
+              value={message}
+              onChange={(e) => readMessage(e.target.value)}
+              placeholder="e.g. You have sent UGX 200,000 to SANLAM INVESTMENTS…"
+              aria-label="Message from your bank, mobile money or fund"
+            />
+            {fromMessage && (
+              <span className={`inv-paste-note${fromMessage.ok ? (fromMessage.warn ? ' warn' : '') : ' bad'}`}>{fromMessage.note}</span>
+            )}
+          </details>
+
+          <div className="inv-field">
+            <span className="inv-field-label">What happened?</span>
+            <div className="inv-kind-grid" role="radiogroup" aria-label="What happened">
+              {kinds.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={form.tx_type === k.id}
+                  className={`inv-kind${form.tx_type === k.id ? ' active' : ''}`}
+                  style={{ '--kind': TX_COLORS[k.id] }}
+                  onClick={() => set('tx_type', k.id)}
+                >
+                  {k.label}
+                </button>
+              ))}
+            </div>
+            <span className="inv-field-hint">{TX_KIND_HINTS[form.tx_type]}</span>
+          </div>
+
+          <div className="inv-field">
+            <label className="inv-field-label" htmlFor="inv-asset">Investment or policy</label>
             <input
-              placeholder="e.g. Sanlam Income Fund, Prudential Policy"
+              id="inv-asset"
+              list="investment-names"
+              placeholder="e.g. Sanlam Income Fund"
               value={form.asset}
               onChange={(e) => set('asset', e.target.value)}
-            />,
-          )}
-          {field(
-            'What happened?',
-            <select value={form.tx_type} onChange={(e) => set('tx_type', e.target.value)}>
-              {TX_TYPES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.label}
-                </option>
+            />
+            <datalist id="investment-names">
+              {names.map((n) => (
+                <option key={n} value={n} />
               ))}
-            </select>,
-          )}
-          {field(
-            'Amount (UGX)',
-            <input type="number" min={0} placeholder="0" value={form.amount} onChange={(e) => set('amount', e.target.value)} />,
-          )}
-          {field(
-            'Note (optional)',
-            <input placeholder="e.g. Monthly premium, bonus certificate" value={form.notes} onChange={(e) => set('notes', e.target.value)} />,
-          )}
+            </datalist>
+            {names.length > 0 && !form.asset && (
+              <div className="inv-name-chips">
+                {names.slice(0, 4).map((n) => (
+                  <button key={n} type="button" className="insights-chip" onClick={() => set('asset', n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <label className="inv-field">
+              <span className="inv-field-label">Amount (UGX)</span>
+              <input type="number" inputMode="decimal" min={0} placeholder="0" value={form.amount} onChange={(e) => set('amount', e.target.value)} />
+            </label>
+            <label className="inv-field">
+              <span className="inv-field-label">Date</span>
+              <input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} />
+            </label>
+          </div>
+
+          <label className="inv-field">
+            <span className="inv-field-label">Note (optional)</span>
+            <input placeholder="e.g. Monthly premium" value={form.notes} onChange={(e) => set('notes', e.target.value)} />
+          </label>
+
           {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{error}</div>}
-          <Btn onClick={() => void handleSubmit()} disabled={saving}>
+          <Btn type="submit" disabled={saving}>
             {saving ? 'Saving…' : 'Save'}
           </Btn>
-        </div>
+        </form>
       </Card>
     </div>
   )
@@ -392,8 +483,8 @@ function InsuranceAnalyzerModal({ onClose, onSaved }) {
 
 function ActivityRow({ tx, deleting, onDelete }) {
   const [open, setOpen] = useState(false)
-  const signed = txDisplayAmount(tx)
-  const color = signed >= 0 ? 'var(--green)' : 'var(--red)'
+  const signed = investmentDelta(tx)
+  const color = signed >= 0 ? 'var(--green)' : 'var(--amber)'
   const prefix = signed >= 0 ? '+' : '−'
   const hasDetails =
     tx.deposit_amount != null ||
@@ -455,8 +546,18 @@ function ActivityRow({ tx, deleting, onDelete }) {
           )}
           <button
             type="button"
-            onClick={() => onDelete(tx.id)}
+            onClick={async () => {
+              const what = (TX_LABELS[tx.tx_type] || 'entry').toLowerCase()
+              const ok = await confirmAction({
+                title: `Delete this ${what}?`,
+                message: `UGX ${fmt(Math.abs(signed))} on ${tx.asset || 'this investment'}.`,
+                confirmLabel: 'Delete',
+                danger: true,
+              })
+              if (ok) onDelete(tx.id)
+            }}
             disabled={deleting === tx.id}
+            aria-label="Delete"
             style={{ background: 'none', color: 'var(--muted)', padding: 4, opacity: deleting === tx.id ? 0.4 : 1 }}
           >
             <Trash2 size={14} />
@@ -490,48 +591,86 @@ function ActivityRow({ tx, deleting, onDelete }) {
   )
 }
 
-function TabButton({ active, children, onClick }) {
+function shortDate(iso) {
+  if (!iso) return ''
+  const d = new Date(`${String(iso).slice(0, 10)}T00:00:00`)
+  return d.toLocaleDateString('en-UG', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function Growth({ amount, pct, size = 13 }) {
+  if (!amount) return <span style={{ color: 'var(--muted)', fontSize: size }}>No growth yet</span>
+  const up = amount > 0
+  const Icon = up ? TrendingUp : TrendingDown
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        padding: '0.5rem 0.9rem',
-        borderRadius: 'var(--radius-sm)',
-        border: '1px solid var(--border2)',
-        background: active ? 'var(--accent-dim)' : 'var(--surface2)',
-        color: active ? 'var(--accent)' : 'var(--text)',
-        fontSize: 13,
-        fontWeight: 700,
-        cursor: 'pointer',
-      }}
-    >
-      {children}
-    </button>
+    <span className="inv-growth" style={{ color: up ? 'var(--green)' : 'var(--red)', fontSize: size }}>
+      <Icon size={size} aria-hidden />
+      {up ? '+' : '−'}UGX {fmt(Math.abs(amount))}
+      {pct != null && ` (${up ? '+' : '−'}${Math.abs(pct).toFixed(1)}%)`}
+    </span>
   )
 }
 
+function GettingStarted({ onAdd, onImport }) {
+  return (
+    <Card className="inv-start">
+      <div className="inv-start-icon" aria-hidden>📈</div>
+      <h2>Track what you own</h2>
+      <p>See what your savings and investments are worth and how much they have grown since you started.</p>
+      <div className="inv-start-actions">
+        <Btn onClick={onImport} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Upload size={15} /> Import a statement
+        </Btn>
+        <Btn variant="ghost" onClick={onAdd} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Plus size={15} /> Add by hand
+        </Btn>
+      </div>
+      <p className="inv-start-hint">A statement from Sanlam, Prudential or your broker (PDF or CSV) fills in deposits, interest and your balance for you.</p>
+    </Card>
+  )
+}
+
+const SECTIONS = [
+  ['portfolio', 'Portfolio'],
+  ['activity', 'Activity'],
+  ['insurance', 'Insurance'],
+]
+
 export default function Investments() {
   const [month, setMonth] = useState(getCurrentMonth())
-  const [section, setSection] = useState('overview')
-  const [providerFilter, setProviderFilter] = useState('all')
+  const [section, setSection] = useState('portfolio')
+  const [selected, setSelected] = useState('all')
   const [showUpload, setShowUpload] = useState(false)
-  const [showAdd, setShowAdd] = useState(false)
+  const [addFor, setAddFor] = useState(null)
   const [showInsuranceAnalyzer, setShowInsuranceAnalyzer] = useState(false)
   const [deleting, setDeleting] = useState(null)
 
-  const { transactions, loading, addTransactionsBulk, deleteTransaction } = useInvestments(month)
+  // One all-time fetch: the portfolio needs every row, the activity tab slices a month.
+  const { transactions, loading, addTransactionsBulk, deleteTransaction } = useInvestmentsRange(null, null)
   const { policies: insurancePolicies, loading: insuranceLoading, refetch: refetchInsurance } = useInsurancePolicies()
 
-  const view = useMemo(() => monthInvestmentsView(transactions), [transactions])
-  const filterOptions = useMemo(() => providerFilterOptions(transactions), [transactions])
+  const portfolio = useMemo(() => portfolioView(transactions), [transactions])
+  const names = useMemo(() => {
+    const seen = new Map()
+    for (const t of transactions) if (t.asset && !seen.has(t.asset.toLowerCase())) seen.set(t.asset.toLowerCase(), t.asset)
+    return [...seen.values()]
+  }, [transactions])
 
-  const activityTransactions = useMemo(() => {
-    if (providerFilter === 'all') return transactions
-    return transactions.filter(
-      (t) => identifyInvestmentProvider(t.asset).toLowerCase() === providerFilter,
-    )
-  }, [transactions, providerFilter])
+  const monthTransactions = useMemo(
+    () => transactions.filter((t) => String(t.date).startsWith(month)),
+    [transactions, month],
+  )
+  const activityTransactions = useMemo(
+    () =>
+      selected === 'all'
+        ? monthTransactions
+        : monthTransactions.filter((t) => identifyInvestmentProvider(t.asset) === selected),
+    [monthTransactions, selected],
+  )
+  const flows = useMemo(() => monthFlows(activityTransactions), [activityTransactions])
+  const monthHoldings = useMemo(
+    () => [...new Set(monthTransactions.map((t) => identifyInvestmentProvider(t.asset)))],
+    [monthTransactions],
+  )
 
   const insuranceSummary = useMemo(() => {
     const totalSumAssured = insurancePolicies.reduce((s, p) => s + Number(p.sum_assured || 0), 0)
@@ -555,254 +694,254 @@ export default function Investments() {
       if (!grouped[key]) grouped[key] = []
       grouped[key].push(t)
     }
-    return grouped
+    return Object.entries(grouped).sort(([a], [b]) => b.localeCompare(a))
   }, [activityTransactions])
 
   const monthLabel = useMemo(() => {
     const [y, m] = month.split('-').map(Number)
-    return new Date(y, m - 1, 1).toLocaleDateString('en-UG', { month: 'long', year: 'numeric' })
+    return new Date(y, m - 1, 1).toLocaleDateString('en-UG', { month: 'long' })
   }, [month])
+
+  const openHolding = (name) => {
+    setSelected(name)
+    setSection('activity')
+    const latest = portfolio.holdings.find((h) => h.name === name)?.lastActivity
+    if (latest) setMonth(String(latest).slice(0, 7))
+  }
+
+  const { total, holdings } = portfolio
+  const hasAny = transactions.length > 0
 
   return (
     <div className="page">
       <header className="page-header">
         <div>
           <h1 className="page-title">Investments</h1>
-          <p className="page-subtitle">
-            {monthLabel}:{' '}
-            <span style={{ color: view.netFlow >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 600 }}>
-              {view.netFlow >= 0 ? '+' : '−'} UGX {fmt(Math.abs(view.netFlow))} net
-            </span>
-            {view.closingBalance != null && (
-              <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
-                {' '}
-                · balance UGX {fmt(view.closingBalance)}
-              </span>
-            )}
-          </p>
+          <p className="page-subtitle">What you own, and how it is growing.</p>
         </div>
         <div className="page-header-actions">
-          <MonthPicker value={month} onChange={setMonth} />
           <Btn variant="ghost" onClick={() => setShowUpload(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Upload size={15} /> Import
+            <Upload size={15} /> Import statement
           </Btn>
-          <Btn onClick={() => setShowAdd(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+          <Btn onClick={() => setAddFor('')} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
             <Plus size={15} /> Add
           </Btn>
         </div>
       </header>
 
-      <Card style={{ marginBottom: '1rem' }}>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <TabButton active={section === 'overview'} onClick={() => setSection('overview')}>
-            Overview
-          </TabButton>
-          <TabButton active={section === 'activity'} onClick={() => setSection('activity')}>
-            Activity
-          </TabButton>
-          <TabButton active={section === 'insurance'} onClick={() => setSection('insurance')}>
-            Insurance
-          </TabButton>
-        </div>
-      </Card>
-
       {showUpload && <UploadModal onClose={() => setShowUpload(false)} onImport={addTransactionsBulk} />}
-      {showAdd && <AddTransactionModal onClose={() => setShowAdd(false)} onAdd={addTransactionsBulk} />}
+      {addFor != null && (
+        <AddTransactionModal
+          onClose={() => setAddFor(null)}
+          onAdd={addTransactionsBulk}
+          names={names}
+          initialName={addFor}
+        />
+      )}
       {showInsuranceAnalyzer && (
         <InsuranceAnalyzerModal onClose={() => setShowInsuranceAnalyzer(false)} onSaved={() => void refetchInsurance()} />
       )}
 
-      {loading ? (
-        <Spinner />
-      ) : section === 'overview' ? (
-        <>
-          <div className="metric-grid" style={{ marginBottom: '1.5rem' }}>
-            <MetricCard
-              label="Latest balance"
-              value={view.closingBalance ?? 0}
-              sub={view.closingBalance != null ? 'From most recent statement' : 'Upload a statement to see balance'}
-              color="var(--accent)"
-            />
-            <MetricCard label="Money in" value={view.moneyIn} sub="Deposits, interest & sales" color="var(--green)" />
-            <MetricCard label="Money out" value={view.moneyOut} sub="Purchases, withdrawals & fees" color="var(--amber)" />
-            <MetricCard label="Contributions" value={view.contributions} sub="New deposits only" color="var(--teal)" />
-          </div>
+      <div className="insights-tabs inv-tabs" role="tablist" aria-label="Investments sections">
+        {SECTIONS.map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={section === id}
+            className={section === id ? 'active' : ''}
+            onClick={() => setSection(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-          {view.providers.length === 0 ? (
-            <EmptyState
-              icon="📈"
-              message="No investment activity this month. Import a statement or add a contribution manually."
-            />
-          ) : (
-            <Card>
-              <SectionTitle>By investment</SectionTitle>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-                {view.providers.map((p) => (
-                  <div
-                    key={p.provider}
-                    style={{
-                      background: 'var(--surface2)',
-                      borderRadius: 'var(--radius-sm)',
-                      padding: '1rem',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                      <TrendingUp size={16} style={{ color: 'var(--accent)' }} />
-                      <span style={{ fontWeight: 700, fontSize: 14 }}>{p.provider}</span>
-                    </div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 4 }}>
-                      {p.count} transaction{p.count === 1 ? '' : 's'} this month
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 8 }}>
-                      <span style={{ color: 'var(--muted)' }}>In</span>
-                      <strong style={{ color: 'var(--green)' }}>UGX {fmt(p.inflow)}</strong>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 4 }}>
-                      <span style={{ color: 'var(--muted)' }}>Out</span>
-                      <strong style={{ color: 'var(--amber)' }}>UGX {fmt(p.outflow)}</strong>
-                    </div>
-                    {p.latestBalance != null && (
-                      <div
-                        style={{
-                          marginTop: 10,
-                          paddingTop: 10,
-                          borderTop: '1px solid var(--border)',
-                          fontSize: 12,
-                          color: 'var(--muted)',
-                        }}
-                      >
-                        Balance: <strong style={{ color: 'var(--text)' }}>UGX {fmt(p.latestBalance)}</strong>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </Card>
-          )}
-        </>
-      ) : section === 'activity' ? (
-        <>
-          {filterOptions.length > 1 && (
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: '1rem' }}>
-              {filterOptions.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setProviderFilter(id)}
-                  style={{
-                    padding: '0.35rem 0.7rem',
-                    borderRadius: 'var(--radius-pill)',
-                    border: '1px solid var(--border2)',
-                    background: providerFilter === id ? 'var(--accent-dim)' : 'transparent',
-                    color: providerFilter === id ? 'var(--accent)' : 'var(--muted)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {activityTransactions.length === 0 ? (
-            <EmptyState icon="📋" message="No transactions this month. Import a statement or add one manually." />
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              {Object.entries(groupedActivity)
-                .sort(([a], [b]) => b.localeCompare(a))
-                .map(([date, items]) => {
-                  const dayTotal = items.reduce((s, t) => s + txDisplayAmount(t), 0)
-                  return (
-                    <div key={date}>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 700,
-                          color: 'var(--muted)',
-                          letterSpacing: '0.06em',
-                          textTransform: 'uppercase',
-                          marginBottom: 8,
-                        }}
-                      >
-                        {formatActivityDate(date)}
-                        <span
-                          style={{
-                            marginLeft: 8,
-                            color: dayTotal >= 0 ? 'var(--green)' : 'var(--red)',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {dayTotal >= 0 ? '+' : '−'} UGX {fmt(Math.abs(dayTotal))}
-                        </span>
-                      </div>
-                      <Card style={{ padding: 0, overflow: 'hidden' }}>
-                        {items.map((tx, i) => (
-                          <div key={tx.id} style={{ borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
-                            <ActivityRow tx={tx} deleting={deleting} onDelete={handleDelete} />
-                          </div>
-                        ))}
-                      </Card>
-                    </div>
-                  )
-                })}
-            </div>
-          )}
-        </>
-      ) : (
+      {section === 'insurance' ? (
         <>
           <Card style={{ marginBottom: '1rem' }}>
             <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 1rem', lineHeight: 1.5 }}>
-              Track life insurance and endowment policies separately from day-to-day investment activity. Upload policy
-              documents to extract sum assured and bonus details.
+              Life and endowment policies pay out later, so they are kept apart from your investments. Upload a policy
+              statement or bonus certificate and we pull out the sum assured and bonuses.
             </p>
             <Btn onClick={() => setShowInsuranceAnalyzer(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Sparkles size={15} /> Analyze policy documents
+              <Sparkles size={15} /> Read policy documents
             </Btn>
           </Card>
 
           {insuranceLoading ? (
             <Spinner />
           ) : insurancePolicies.length === 0 ? (
-            <EmptyState icon="🛡️" message="No insurance policies yet. Upload a policy or bonus certificate to get started." />
+            <EmptyState icon="🛡️" message="No policies yet. Upload a policy or bonus certificate to get started." />
           ) : (
             <>
               <div className="metric-grid" style={{ marginBottom: '1.5rem' }}>
-                <MetricCard label="Policies" value={insurancePolicies.length} prefix="" />
+                <MetricCard label="Expected payout" value={insuranceSummary.totalProjected} color="var(--accent)" sub="Sum assured plus bonuses" />
                 <MetricCard label="Sum assured" value={insuranceSummary.totalSumAssured} />
-                <MetricCard label="Bonuses tracked" value={insuranceSummary.totalBonuses} color="var(--green)" />
-                <MetricCard label="Projected payout" value={insuranceSummary.totalProjected} color="var(--accent)" />
+                <MetricCard label="Bonuses so far" value={insuranceSummary.totalBonuses} color="var(--green)" />
+                <MetricCard label="Policies" value={insurancePolicies.length} prefix="" />
               </div>
               <Card>
                 <SectionTitle>Your policies</SectionTitle>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-                  {insurancePolicies.map((p, i) => (
-                    <div
-                      key={p.id}
-                      style={{
-                        padding: '14px 0',
-                        borderTop: i > 0 ? '1px solid var(--border)' : 'none',
-                      }}
-                    >
-                      <div style={{ fontWeight: 700, fontSize: 14 }}>
-                        {p.insurer || 'Policy'} {p.policy_number ? `· ${p.policy_number}` : ''}
+                {insurancePolicies.map((p, i) => {
+                  const bonuses = (p.insurance_bonuses || []).reduce((b, x) => b + Number(x.amount || 0), 0)
+                  return (
+                    <div key={p.id} className="inv-policy" style={{ borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 14 }}>{p.insurer || 'Policy'}</div>
+                        {p.policy_number && <div style={{ fontSize: 12, color: 'var(--muted)' }}>No. {p.policy_number}</div>}
                       </div>
-                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
-                        Sum assured: UGX {fmt(Number(p.sum_assured || 0))}
-                        {(p.insurance_bonuses || []).length > 0 && (
-                          <span>
-                            {' '}
-                            · {(p.insurance_bonuses || []).length} bonus record
-                            {(p.insurance_bonuses || []).length === 1 ? '' : 's'}
-                          </span>
-                        )}
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontWeight: 700 }}>UGX {fmt(Number(p.sum_assured || 0) + bonuses)}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          {bonuses > 0 ? `incl. UGX ${fmt(bonuses)} bonuses` : 'sum assured'}
+                        </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  )
+                })}
               </Card>
             </>
+          )}
+        </>
+      ) : loading ? (
+        <Spinner />
+      ) : !hasAny ? (
+        <>
+          <MisfiledExpenses investmentTxs={transactions} />
+          <GettingStarted onAdd={() => setAddFor('')} onImport={() => setShowUpload(true)} />
+        </>
+      ) : section === 'portfolio' ? (
+        <>
+          <MisfiledExpenses investmentTxs={transactions} />
+          <Card className="inv-hero">
+            <div className="inv-hero-label">Worth now</div>
+            <div className="inv-hero-amount">UGX {fmt(total.value)}</div>
+            <Growth amount={total.growth} pct={total.growthPct} size={14} />
+            <div className="inv-hero-stats">
+              <div>
+                <span>You put in</span>
+                <strong>UGX {fmt(total.netPutIn)}</strong>
+                <small>after withdrawals</small>
+              </div>
+              <div>
+                <span>Earned</span>
+                <strong style={{ color: 'var(--green)' }}>UGX {fmt(total.earned)}</strong>
+                <small>interest &amp; dividends</small>
+              </div>
+              <div>
+                <span>Fees &amp; tax</span>
+                <strong style={{ color: total.fees ? 'var(--amber)' : undefined }}>UGX {fmt(total.fees)}</strong>
+                <small>all time</small>
+              </div>
+            </div>
+            {!total.allFromStatements && (
+              <p className="inv-hero-note">
+                Some values are estimated from what you added. Import a statement to use the real balance.
+              </p>
+            )}
+          </Card>
+
+          <SectionTitle style={{ margin: '1.5rem 0 0.75rem' }}>Your investments</SectionTitle>
+          <div className="inv-holdings">
+            {holdings.map((h) => (
+              <Card key={h.name} className="inv-holding">
+                <button type="button" className="inv-holding-main" onClick={() => openHolding(h.name)}>
+                  <div className="inv-holding-top">
+                    <span className="inv-holding-name">{h.name}</span>
+                    <ChevronRight size={15} aria-hidden style={{ color: 'var(--muted)' }} />
+                  </div>
+                  <div className="inv-holding-value">UGX {fmt(h.value)}</div>
+                  <Growth amount={h.growth} pct={h.growthPct} size={12} />
+                  <div className="inv-holding-meta">
+                    Put in UGX {fmt(h.netPutIn)}
+                    {h.earned > 0 && ` · earned UGX ${fmt(h.earned)}`}
+                  </div>
+                  <div className="inv-holding-asof">
+                    {h.fromStatement ? (
+                      <>
+                        <FileText size={11} aria-hidden /> Statement balance, {shortDate(h.asOf)}
+                      </>
+                    ) : (
+                      <>Estimated · last activity {shortDate(h.lastActivity)}</>
+                    )}
+                  </div>
+                </button>
+                <button type="button" className="inv-holding-add" onClick={() => setAddFor(h.name)}>
+                  <Plus size={13} /> Add activity
+                </button>
+              </Card>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="inv-activity-bar">
+            <MonthPicker value={month} onChange={setMonth} />
+            {(monthHoldings.length > 1 || selected !== 'all') && (
+              <select
+                value={selected}
+                onChange={(e) => setSelected(e.target.value)}
+                aria-label="Investment"
+                className="inv-activity-filter"
+              >
+                <option value="all">All investments</option>
+                {[...new Set([...monthHoldings, ...(selected !== 'all' ? [selected] : [])])].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {activityTransactions.length > 0 && (
+            <p className="inv-month-summary">
+              In {monthLabel} you put in <strong>UGX {fmt(flows.putIn)}</strong>
+              {flows.earned > 0 && (
+                <>
+                  , earned <strong style={{ color: 'var(--green)' }}>UGX {fmt(flows.earned)}</strong>
+                </>
+              )}
+              {flows.takenOut > 0 && (
+                <>
+                  , took out <strong>UGX {fmt(flows.takenOut)}</strong>
+                </>
+              )}
+              {flows.fees > 0 && (
+                <>
+                  {' '}and paid <strong style={{ color: 'var(--amber)' }}>UGX {fmt(flows.fees)}</strong> in fees
+                </>
+              )}
+              .
+            </p>
+          )}
+
+          {activityTransactions.length === 0 ? (
+            <EmptyState
+              icon="📋"
+              message={`Nothing ${selected === 'all' ? '' : `for ${selected} `}in ${monthLabel}.`}
+              action={
+                <Btn size="sm" onClick={() => setAddFor(selected === 'all' ? '' : selected)}>
+                  Add activity
+                </Btn>
+              }
+            />
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+              {groupedActivity.map(([date, items]) => (
+                <div key={date}>
+                  <div className="inv-day">{formatActivityDate(date)}</div>
+                  <Card style={{ padding: 0, overflow: 'hidden' }}>
+                    {items.map((tx, i) => (
+                      <div key={tx.id} style={{ borderTop: i > 0 ? '1px solid var(--border)' : 'none' }}>
+                        <ActivityRow tx={tx} deleting={deleting} onDelete={handleDelete} />
+                      </div>
+                    ))}
+                  </Card>
+                </div>
+              ))}
+            </div>
           )}
         </>
       )}

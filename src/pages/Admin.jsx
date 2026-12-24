@@ -9,6 +9,7 @@ import {
   runAdminAction,
   setUserAiLimit,
 } from '../lib/adminService'
+import { confirmAction } from '../lib/confirm'
 
 const PAGE_SIZE = 50
 
@@ -117,7 +118,11 @@ function UserRow({ user, canAct, currentUserId, onChanged }) {
 
   const toggleSuspend = async () => {
     const action = suspended ? 'unsuspend' : 'suspend'
-    if (action === 'suspend' && !window.confirm(`Suspend ${user.email}? They won't be able to sign in.`)) return
+    if (
+      action === 'suspend' &&
+      !(await confirmAction({ title: `Suspend ${user.email}?`, message: "They won't be able to sign in.", confirmLabel: 'Suspend', danger: true }))
+    )
+      return
     setBusy(true)
     setError('')
     try {

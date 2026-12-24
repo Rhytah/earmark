@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { getAppUrl } from '../lib/appUrl'
 import { AuthContext } from './authContext'
+import { syncFlagsFromUser } from '../lib/userFlags'
 
 async function completeAuthRedirect() {
   const searchParams = new URLSearchParams(window.location.search)
@@ -32,6 +33,7 @@ export function AuthProvider({ children }) {
       await completeAuthRedirect()
       const { data } = await supabase.auth.getSession()
       if (!mounted) return
+      syncFlagsFromUser(data.session?.user)
       setSession(data.session ?? null)
       setLoading(false)
     }
@@ -43,6 +45,7 @@ export function AuthProvider({ children }) {
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
       if (event === 'SIGNED_OUT') setPasswordRecovery(false)
+      syncFlagsFromUser(nextSession?.user)
       setSession(nextSession)
       setLoading(false)
     })

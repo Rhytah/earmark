@@ -90,9 +90,14 @@ export function showTrackingReminder({ appTitle = 'Earmark' }) {
 }
 
 export async function hasExpenseOnDate(dateStr) {
+  // Only what you logged yourself: a partner's entry in a shared profile doesn't count.
+  const { data: auth } = await supabase.auth.getSession()
+  const userId = auth?.session?.user?.id
+  if (!userId) return false
   const { count, error } = await supabase
     .from('expenses')
     .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
     .eq('date', dateStr)
 
   if (error) {

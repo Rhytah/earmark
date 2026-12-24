@@ -30,8 +30,20 @@ export function incomeSummary(settings) {
   }
 }
 
+/**
+ * Money moved from last month's leftover into this one. It is income you can
+ * spend this month, but not new earnings, so totals and reports leave it out.
+ */
+export const CARRY_OVER_SOURCE = 'Carried over'
+export const isCarryOver = (row) => row?.source === CARRY_OVER_SOURCE
+
+/** Logged earnings (carried-over leftovers excluded). */
 export function sumLoggedIncome(entries) {
-  return (entries || []).reduce((sum, row) => sum + Number(row.amount || 0), 0)
+  return (entries || []).reduce((sum, row) => (isCarryOver(row) ? sum : sum + Number(row.amount || 0)), 0)
+}
+
+export function sumCarriedOver(entries) {
+  return (entries || []).reduce((sum, row) => (isCarryOver(row) ? sum + Number(row.amount || 0) : sum), 0)
 }
 
 export function incomeSourceOptions(settings) {
@@ -47,10 +59,13 @@ export function incomeSourceOptions(settings) {
 export function monthIncomeView(settings, loggedEntries) {
   const expected = incomeSummary(settings)
   const logged = sumLoggedIncome(loggedEntries)
+  const carried = sumCarriedOver(loggedEntries)
   return {
     ...expected,
     logged,
-    basis: logged > 0 ? logged : expected.total,
+    carried,
+    // What you have to spend: earnings (logged, else expected) plus last month's carried leftover.
+    basis: (logged > 0 ? logged : expected.total) + carried,
     hasLogged: logged > 0,
   }
 }

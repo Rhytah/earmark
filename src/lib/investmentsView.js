@@ -136,3 +136,113 @@ export function providerFilterOptions(transactions) {
   }
   return [['all', 'All'], ...Array.from(map.entries()).map(([id, label]) => [id, label])]
 }
+
+/** Plain-language kinds for the add form, from your wallet's point of view. */
+export const TX_KIND_HINTS = {
+  deposit: 'Money you paid into a fund or policy',
+  buy: 'Shares, bonds or units you bought',
+  dividend: 'Interest, dividends or bonuses you earned',
+  sell: 'Shares or units you sold',
+  withdrawal: 'Money you took back out',
+  fee: 'Charges or tax taken off',
+}
+
+const num = (v) => (v == null || v === '' ? null : Number(v))
+
+/**
+ * How one row moves money, seen from your pocket:
+ * putIn (you paid in), earned (interest/dividends), takenOut (came back to you), fees.
+ * Statement rows carry a deposit/interest/withdrawal/tax breakdown; when present it wins.
+ */
+export function txFlows(tx) {
+  const split = [tx.deposit_amount, tx.interest_amount, tx.withdrawal_amount, tx.withholding_tax_amount].map(num)
+  if (split.some((v) => v != null && Number.isFinite(v))) {
+    const [d, i, w, f] = split.map((v) => Math.abs(v || 0))
+    return { putIn: d, earned: i, takenOut: w, fees: f }
+  }
+  const amount = Math.abs(Number(tx.amount || 0))
+  const flows = { putIn: 0, earned: 0, takenOut: 0, fees: 0 }
+  if (tx.tx_type === 'deposit' || tx.tx_type === 'buy') flows.putIn = amount
+  else if (tx.tx_type === 'dividend') flows.earned = amount
+  else if (tx.tx_type === 'withdrawal' || tx.tx_type === 'sell') flows.takenOut = amount
+  else if (tx.tx_type === 'fee') flows.fees = amount
+  return flows
+}
+
+function sumFlows(rows) {
+  const t = { putIn: 0, earned: 0, takenOut: 0, fees: 0 }
+  for (const r of rows) {
+    const f = txFlows(r)
+    t.putIn += f.putIn
+    t.earned += f.earned
+    t.takenOut += f.takenOut
+    t.fees += f.fees
+  }
+  return t
+}
+
+/**
+ * All-time picture per investment: what it is worth, what you put in, and the growth.
+ * Worth uses the latest statement balance when there is one, otherwise an estimate
+ * from what you logged (put in + earned − taken out − fees).
+ */
+export function portfolioView(transactions = []) {
+  const groups = new Map()
+  for (const t of transactions) {
+    const name = identifyInvestmentProvider(t.asset)
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(t)
+  }
+
+  const holdings = [...groups.entries()].map(([name, rows]) => {
+    const flows = sumFlows(rows)
+    const sorted = [...rows].sort((a, b) => String(b.date).localeCompare(String(a.date)))
+    const withBalance = sorted.find((r) => r.balance_amount != null && Number.isFinite(Number(r.balance_amount)))
+    const estimated = flows.putIn + flows.earned - flows.takenOut - flows.fees
+    const value = withBalance ? Number(withBalance.balance_amount) : Math.max(0, estimated)
+    const netPutIn = flows.putIn - flows.takenOut
+    const growth = value - netPutIn
+    return {
+      name,
+      ...flows,
+      netPutIn,
+      value,
+      growth,
+      growthPct: netPutIn > 0 ? (growth / netPutIn) * 100 : null,
+      fromStatement: !!withBalance,
+      asOf: withBalance ? withBalance.date : sorted[0]?.date ?? null,
+      lastActivity: sorted[0]?.date ?? null,
+      count: rows.length,
+    }
+  })
+  holdings.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name))
+
+  const total = holdings.reduce(
+    (s, h) => ({
+      value: s.value + h.value,
+      netPutIn: s.netPutIn + h.netPutIn,
+      earned: s.earned + h.earned,
+      fees: s.fees + h.fees,
+    }),
+    { value: 0, netPutIn: 0, earned: 0, fees: 0 },
+  )
+  total.growth = total.value - total.netPutIn
+  total.growthPct = total.netPutIn > 0 ? (total.growth / total.netPutIn) * 100 : null
+  total.allFromStatements = holdings.length > 0 && holdings.every((h) => h.fromStatement)
+
+  return { holdings, total }
+}
+
+/**
+ * Signed from the investment's side, matching the Investments page:
+ * money paid in (deposits, purchases) or earned is +, withdrawals, sales and fees are −.
+ */
+export function investmentDelta(tx) {
+  const f = txFlows(tx)
+  return f.putIn + f.earned - f.takenOut - f.fees
+}
+
+/** One month's flows in plain words for the activity summary. */
+export function monthFlows(transactions = []) {
+  return sumFlows(transactions)
+}

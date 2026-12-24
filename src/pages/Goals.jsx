@@ -6,8 +6,9 @@ import { useAppSettings } from '../context/useAppSettings'
 import { useExpenses, useInvestments, useInvestmentsRange, useSavingsSnapshot } from '../lib/hooks'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { buildGoalsView } from '../lib/goalsView'
-import { TX_LABELS, txDisplayAmount } from '../lib/investmentsView'
+import { TX_LABELS, investmentDelta } from '../lib/investmentsView'
 import { Badge, Btn, Card, MetricCard, MonthPicker, ProgressBar, SectionTitle, Spinner } from '../components/UI'
+import SavingsGoals from '../components/SavingsGoals'
 
 const GOAL_COLORS = ['var(--accent)', 'var(--purple)', '#f472b6']
 
@@ -247,6 +248,9 @@ export default function Goals() {
           <TabButton active={section === 'investments'} onClick={() => setSection('investments')}>
             Investments
           </TabButton>
+          <TabButton active={section === 'savings'} onClick={() => setSection('savings')}>
+            Savings goals
+          </TabButton>
         </div>
       </Card>
 
@@ -262,7 +266,9 @@ export default function Goals() {
         />
       )}
 
-      {loading ? (
+      {section === 'savings' ? (
+        <SavingsGoals />
+      ) : loading ? (
         <Spinner />
       ) : (
         <>
@@ -546,16 +552,17 @@ export default function Goals() {
               <SectionTitle>Logged on Investments tab</SectionTitle>
               <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 12px', lineHeight: 1.5 }}>
                 {view.investments.transactionCount} transaction{view.investments.transactionCount === 1 ? '' : 's'} total
-                {view.investments.statementBalance != null && (
+                {view.investments.worthNow > 0 && (
                   <span>
                     {' '}
-                    · latest statement balance UGX {fmt(view.investments.statementBalance)}
+                    · worth now UGX {fmt(view.investments.worthNow)}
+                    {!view.investments.worthFromStatements && ' (partly estimated)'}
                   </span>
                 )}
               </p>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
                 {view.investments.recentActivity.map((tx, i) => {
-                  const signed = txDisplayAmount(tx)
+                  const signed = investmentDelta(tx)
                   return (
                     <div
                       key={tx.id}
@@ -575,7 +582,7 @@ export default function Goals() {
                           {tx.date} · {TX_LABELS[tx.tx_type] || tx.tx_type}
                         </div>
                       </div>
-                      <span style={{ fontWeight: 700, color: signed >= 0 ? 'var(--green)' : 'var(--red)', flexShrink: 0 }}>
+                      <span style={{ fontWeight: 700, color: signed >= 0 ? 'var(--green)' : 'var(--amber)', flexShrink: 0 }}>
                         {signed >= 0 ? '+' : '−'} UGX {fmt(Math.abs(signed))}
                       </span>
                     </div>

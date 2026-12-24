@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { CheckCircle, Trash2, ChevronLeft } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
@@ -28,12 +28,10 @@ export default function TrackerDetail() {
 
   const today = new Date().toISOString().split('T')[0]
 
-  const activity = useMemo(
-    () => (tracker ? mergeTrackerActivity(tracker, logs, expenses) : null),
-    [tracker, logs, expenses],
-  )
+  // One month of rows: cheap enough to work out on every render.
+  const activity = tracker ? mergeTrackerActivity(tracker, logs, expenses) : null
 
-  const stats = useMemo(() => {
+  const stats = (() => {
     if (!tracker || !activity) {
       return { count: 0, spent: 0, unspent: 0, maxUnits: 0, logDates: new Set() }
     }
@@ -50,7 +48,7 @@ export default function TrackerDetail() {
       logDates: activity.dates,
       expenseCount: summary.expenseCount,
     }
-  }, [tracker, logs, expenses, activity, month, budget, unitCost])
+  })()
 
   if (!tracker || !tracker.enabled) {
     return <Navigate to="/trackers" replace />
@@ -166,7 +164,7 @@ export default function TrackerDetail() {
           color="var(--teal)"
         />
         {unitCost > 0 && <MetricCard label="Actual spend" value={stats.spent} />}
-        {unitCost > 0 && <MetricCard label="Unspent → savings" value={stats.unspent} color="var(--green)" />}
+        {unitCost > 0 && <MetricCard label="Left in budget" value={stats.unspent} color="var(--green)" />}
         {budget > 0 && <MetricCard label="Budget" value={budget} color="var(--muted)" />}
       </div>
 
@@ -184,7 +182,8 @@ export default function TrackerDetail() {
         )}
         {stats.unspent > 0 && unitCost > 0 && (
           <div style={{ marginTop: 10, fontSize: 13, color: 'var(--green)', fontWeight: 500 }}>
-            UGX {fmt(stats.unspent)} rolling to savings from missed {unitLabelPlural}
+            UGX {fmt(stats.unspent)} left in this budget from missed {unitLabelPlural}. Whatever&rsquo;s left at
+            month end, you can send to a goal or investment at the start of next month.
           </div>
         )}
       </Card>

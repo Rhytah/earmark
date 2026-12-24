@@ -28,6 +28,7 @@ export function ProgressBar({ value, max, color = 'var(--accent)', height = 6, s
     <div>
       <div style={{ background: 'var(--border2)', borderRadius: 99, height, overflow: 'hidden' }}>
         <div
+          className="ui-progress-fill"
           style={{
             height: '100%',
             width: `${Number.isFinite(pct) ? pct : 0}%`,
@@ -83,9 +84,9 @@ export function Btn({ children, onClick, variant = 'primary', size = 'md', style
   }
   const variants = {
     primary: {
-      background: 'linear-gradient(165deg, #7ba3ff 0%, var(--accent) 100%)',
-      color: '#fff',
-      boxShadow: '0 4px 14px rgba(107, 147, 255, 0.35)',
+      background: 'linear-gradient(165deg, var(--accent-hi) 0%, var(--accent) 100%)',
+      color: 'var(--on-accent)',
+      boxShadow: '0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent)',
     },
     danger: { background: 'var(--red)', color: '#fff' },
     ghost: {

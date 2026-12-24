@@ -9,7 +9,7 @@ export async function uploadExpenseReceipt(file, expenseId) {
   } = await supabase.auth.getUser()
   if (authError || !user) throw new Error('Sign in to upload receipts.')
 
-  const safeName = String(file.name || 'receipt').replace(/[^\w.\-]+/g, '_')
+  const safeName = String(file.name || 'receipt').replace(/[^\w.-]+/g, '_')
   const path = `${user.id}/${expenseId}_${Date.now()}_${safeName}`
   const { error } = await supabase.storage.from(BUCKET).upload(path, file)
   if (error) throw error
@@ -27,9 +27,32 @@ export async function attachReceiptToExpense(expenseId, path, name) {
   return data
 }
 
+/** Attach one uploaded receipt to several expenses (the items of one scanned receipt). */
+export async function attachReceiptToExpenses(expenseIds, path, name) {
+  const { error } = await supabase
+    .from('expenses')
+    .update({ receipt_path: path, receipt_name: name })
+    .in('id', expenseIds)
+  if (error) throw error
+}
+
+/** Receipt files still attached to another expense (items of one receipt share a file). */
+export async function receiptPathsInUse(paths, exceptId = null) {
+  if (!paths?.length) return new Set()
+  let query = supabase.from('expenses').select('receipt_path').in('receipt_path', paths)
+  if (exceptId) query = query.neq('id', exceptId)
+  const { data, error } = await query
+  // If we can't tell, keep the file: the storage cleanup job removes it later if it's really unused.
+  if (error) return new Set(paths)
+  return new Set((data || []).map((r) => r.receipt_path))
+}
+
 export async function removeExpenseReceipt(expense) {
   if (expense.receipt_path) {
-    await supabase.storage.from(BUCKET).remove([expense.receipt_path])
+    const inUse = await receiptPathsInUse([expense.receipt_path], expense.id)
+    if (!inUse.has(expense.receipt_path)) {
+      await supabase.storage.from(BUCKET).remove([expense.receipt_path])
+    }
   }
   const { error } = await supabase
     .from('expenses')

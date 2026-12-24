@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(SmsInboxPlugin.class);
+        registerPlugin(ReceiptOcrPlugin.class);
         asSmsLink(getIntent());
         super.onCreate(savedInstanceState);
     }

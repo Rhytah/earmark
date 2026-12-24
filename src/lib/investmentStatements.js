@@ -223,7 +223,7 @@ export function parseInvestmentStatementText(text) {
   const valid = []
   const invalid = []
   const lines = String(text || '').split(/\r?\n/).map((x) => x.trim()).filter(Boolean)
-  const linePattern = /^(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})\s+([A-Za-z0-9._-]{1,24})\s+(buy|sell|dividend|fee|deposit|withdrawal)\s+([-\d,.\sUGXugx]+)(?:\s+(.*))?$/i
+  const linePattern = /^(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})\s+([A-Za-z0-9._-]{1,24})\s+(buy|sell|dividend|fee|deposit|withdrawal)\s+([-\d,.\sUGXugx]+)(?:\s+(.*))?$/i
 
   const statementAssetMatch = text.match(/([A-Za-z]+(?:\s+[A-Za-z]+){0,6}\s+(?:Income\s+Fund|Policy|Fund))/i)
   const policyNumberMatch = text.match(/policy\s+number\s*:\s*([A-Za-z0-9-]+)/i)
@@ -401,7 +401,7 @@ export function parseInvestmentStatementText(text) {
 
     // Fallback parser for common statement text rows:
     // <date> ... <asset> ... <amount> [optional transaction word]
-    const dateMatch = normalizedLine.match(/(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{4})/)
+    const dateMatch = normalizedLine.match(/(\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{4})/)
     if (!dateMatch) return
     const date = parseIsoOrDmy(dateMatch[1])
     if (!date) return

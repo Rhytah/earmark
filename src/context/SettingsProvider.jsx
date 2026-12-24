@@ -4,16 +4,17 @@ import { DEFAULT_APP_SETTINGS } from '../lib/constants'
 import { mergeDefaults, normalizeGamification, rowToSettings, settingsToRow } from '../lib/settingsDb'
 import { normalizeTrackingReminders } from '../lib/trackingReminders'
 import { useAuth } from './useAuth'
-import { AppSettingsContext } from './settingsContext'
+import { AppSettingsContext, PersonalSettingsContext } from './settingsContext'
 
 export function SettingsProvider({ children }) {
   const { user } = useAuth()
+  const userId = user?.id
   const [settings, setSettings] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
   const load = useCallback(async () => {
-    if (!user?.id) {
+    if (!userId) {
       setSettings(null)
       setLoading(false)
       return
@@ -24,7 +25,7 @@ export function SettingsProvider({ children }) {
     const { data, error: fetchError } = await supabase
       .from('app_settings')
       .select('*')
-      .eq('user_id', user.id)
+      .eq('user_id', userId)
       .maybeSingle()
 
     if (fetchError) {
@@ -36,7 +37,7 @@ export function SettingsProvider({ children }) {
     }
 
     if (!data) {
-      const row = settingsToRow(DEFAULT_APP_SETTINGS, user.id)
+      const row = settingsToRow(DEFAULT_APP_SETTINGS, userId)
       const { data: created, error: insertError } = await supabase
         .from('app_settings')
         .insert(row)
@@ -56,7 +57,7 @@ export function SettingsProvider({ children }) {
 
     setSettings(rowToSettings(data))
     setLoading(false)
-  }, [user?.id])
+  }, [userId])
 
   useEffect(() => {
     void Promise.resolve().then(() => load())
@@ -69,10 +70,10 @@ export function SettingsProvider({ children }) {
 
   const saveSettings = useCallback(
     async (next) => {
-      if (!user?.id) return { error: new Error('Not signed in') }
+      if (!userId) return { error: new Error('Not signed in') }
 
       const merged = mergeDefaults(next)
-      const row = settingsToRow(merged, user.id)
+      const row = settingsToRow(merged, userId)
       const { error: upsertError } = await supabase.from('app_settings').upsert(row, { onConflict: 'user_id' })
       if (upsertError) {
         console.error('[app_settings upsert]', upsertError.message, upsertError)
@@ -81,18 +82,18 @@ export function SettingsProvider({ children }) {
       setSettings(merged)
       return { error: null }
     },
-    [user?.id],
+    [userId],
   )
 
   const saveGamification = useCallback(
     async (gamification) => {
-      if (!user?.id) return { error: new Error('Not signed in') }
+      if (!userId) return { error: new Error('Not signed in') }
 
       const normalized = normalizeGamification(gamification)
       const { error: updateError } = await supabase
         .from('app_settings')
         .update({ gamification: normalized, updated_at: new Date().toISOString() })
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
 
       if (updateError) {
         console.error('[app_settings gamification]', updateError.message, updateError)
@@ -105,18 +106,18 @@ export function SettingsProvider({ children }) {
       }))
       return { error: null }
     },
-    [user?.id],
+    [userId],
   )
 
   const saveTrackingReminders = useCallback(
     async (trackingReminders) => {
-      if (!user?.id) return { error: new Error('Not signed in') }
+      if (!userId) return { error: new Error('Not signed in') }
 
       const normalized = normalizeTrackingReminders(trackingReminders)
       const { error: updateError } = await supabase
         .from('app_settings')
         .update({ tracking_reminders: normalized, updated_at: new Date().toISOString() })
-        .eq('user_id', user.id)
+        .eq('user_id', userId)
 
       if (updateError) {
         console.error('[app_settings tracking_reminders]', updateError.message, updateError)
@@ -129,7 +130,7 @@ export function SettingsProvider({ children }) {
       }))
       return { error: null }
     },
-    [user?.id],
+    [userId],
   )
 
   const value = useMemo(
@@ -145,5 +146,11 @@ export function SettingsProvider({ children }) {
     [settings, loading, error, load, saveSettings, saveGamification, saveTrackingReminders],
   )
 
-  return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>
+  // Personal settings are always available; SpaceSettingsOverlay re-provides
+  // AppSettingsContext with a shared profile's budget while one is open.
+  return (
+    <PersonalSettingsContext.Provider value={value}>
+      <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>
+    </PersonalSettingsContext.Provider>
+  )
 }

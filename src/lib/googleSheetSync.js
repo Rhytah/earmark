@@ -159,7 +159,7 @@ async function fetchCsvViaEdgeFunction(url) {
       },
       body: JSON.stringify({ url }),
     })
-  } catch (e) {
+  } catch {
     const hint = invokeError?.message ? ` (${invokeError.message})` : ''
     throw new Error(
       `Network error reaching sheet proxy${hint}. Check ad blockers, confirm .env has VITE_SUPABASE_URL, and rebuild if deploying.`,

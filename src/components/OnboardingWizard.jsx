@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import { Btn } from './UI'
-import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
 import { useAuth } from '../context/useAuth'
 import { supabase } from '../lib/supabase'
 import { displayNameOf, firstNameOf } from '../lib/userDisplay'
@@ -18,7 +18,7 @@ async function markOnboarded(extra = {}) {
 }
 
 export default function OnboardingWizard({ onClose }) {
-  const { settings, saveSettings } = useAppSettings()
+  const { settings, saveSettings } = usePersonalSettings()
   const { user } = useAuth()
   const navigate = useNavigate()
   const firstName = firstNameOf(user)

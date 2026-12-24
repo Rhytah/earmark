@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
 import {
   hasExpenseOnDate,
   shouldSendTrackingReminder,
@@ -11,7 +11,7 @@ const CHECK_INTERVAL_MS = 5 * 60 * 1000
 
 /** Poll for reminder time and fire a browser notification (max once per day). */
 export function useTrackingReminders() {
-  const { settings, saveTrackingReminders } = useAppSettings()
+  const { settings, saveTrackingReminders } = usePersonalSettings()
   const checkingRef = useRef(false)
 
   const runCheck = useCallback(async () => {

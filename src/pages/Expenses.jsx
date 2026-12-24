@@ -2,7 +2,15 @@ import { useRef, useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil, MessageSquareText } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
+import { useAuth } from '../context/useAuth'
+import { useSpace } from '../context/useSpace'
 import { useExpenses } from '../lib/hooks'
+import SpaceSelect from '../components/SpaceSelect'
+import SplitFields from '../components/SplitFields'
+import AmountField from '../components/AmountField'
+import { HOME_CURRENCY, originalLabel, toStoredAmount } from '../lib/currency'
+import { useProfileMembers } from '../lib/useProfileMembers'
+import { splitPayload, splitStateFrom } from '../lib/settleUp'
 import { parseExpensePasteMode } from '../lib/ledgerPaste'
 import {
   attachReceiptToExpense,
@@ -14,9 +22,17 @@ import { fmt, getCurrentMonth } from '../lib/constants'
 import ExpenseSheetSync from '../components/ExpenseSheetSync'
 import { useToast } from '../context/toastContext'
 import ScanReceiptModal from '../components/ScanReceiptModal'
+import CategorySuggestion from '../components/CategorySuggestion'
+import { refreshCategoryMemory, suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import SmsImportModal from '../components/SmsImportModal'
+import RouteSuggestion from '../components/RouteSuggestion'
+import { routeExpense } from '../lib/entryRouter'
+import { investmentRow, moveExpense, saveIncomeEntry, saveInvestmentRows } from '../lib/entryMoves'
+import { listRecurring, logRecurring } from '../lib/recurring'
+import { incomeSourceOptions } from '../lib/income'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
+import { confirmAction } from '../lib/confirm'
 
 function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   const [text, setText] = useState('')
@@ -196,21 +212,33 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
 function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, paymentMethods }) {
   const editing = Boolean(initial)
   const today = new Date().toISOString().split('T')[0]
+  const { user } = useAuth()
+  const { activeSpaceId } = useSpace()
+  // Only whoever logged an entry moves it between personal and shared. Sheet rows stay
+  // personal: the next sync would replace a moved one.
+  const canChooseSpace = !editing || (initial.user_id === user?.id && initial.source !== 'google_sheet')
   const [form, setForm] = useState(() =>
     editing
       ? {
           date: initial.date,
           category: initial.category,
           description: initial.description ?? '',
-          amount: String(initial.amount ?? ''),
+          // Foreign entries are edited in the currency they were logged in.
+          amount: String((initial.currency ?? HOME_CURRENCY) !== HOME_CURRENCY ? initial.original_amount : initial.amount ?? ''),
+          currency: initial.currency ?? HOME_CURRENCY,
+          rate: initial.fx_rate != null ? String(initial.fx_rate) : '',
           payment_method: initial.payment_method,
+          shared_profile_id: initial.shared_profile_id ?? null,
         }
       : {
           date: today,
           category: categories[0] ?? '',
           description: '',
           amount: '',
+          currency: HOME_CURRENCY,
+          rate: '',
           payment_method: paymentMethods[0] ?? 'Card',
+          shared_profile_id: activeSpaceId,
         },
   )
   // Keep the record's current values selectable even if they're no longer in Settings,
@@ -218,26 +246,140 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
   const categoryOptions = editing && !categories.includes(initial.category) ? [initial.category, ...categories] : categories
   const paymentOptions =
     editing && !paymentMethods.includes(initial.payment_method) ? [initial.payment_method, ...paymentMethods] : paymentMethods
+  // Splitting applies to whichever shared profile the expense will be in.
+  const targetSpaceId = canChooseSpace ? form.shared_profile_id : initial.shared_profile_id
+  const splitMembers = useProfileMembers(targetSpaceId)
+  const [split, setSplit] = useState(() => splitStateFrom(initial))
   const [receiptFile, setReceiptFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const memory = useCategoryMemory()
+  const { settings } = useAppSettings()
+  const toast = useToast()
+  // Bills in the space this expense goes to, to spot "this is my Rent".
+  const [bills, setBills] = useState([])
+  useEffect(() => {
+    if (editing) return undefined
+    let live = true
+    listRecurring(targetSpaceId)
+      .then((items) => live && setBills(items))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [editing, targetSpaceId])
+  const [dismissedRoutes, setDismissedRoutes] = useState([])
+  const [routing, setRouting] = useState(false)
+  // Moving an entry elsewhere is for whoever logged it, and not for sheet rows.
+  const canReroute = !editing || (initial.user_id === user?.id && initial.source !== 'google_sheet')
+  const route = useMemo(() => {
+    if (!canReroute || form.description.trim().length < 3) return null
+    const amount = toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0
+    const r = routeExpense(
+      { text: form.description, category: form.category, amount, date: form.date },
+      { investmentsCategory: settings.investments_category, bills: editing ? [] : bills },
+    )
+    return r && !dismissedRoutes.includes(r.destination) ? r : null
+  }, [canReroute, form, settings.investments_category, bills, editing, dismissedRoutes])
+
+  const acceptRoute = async () => {
+    const typed = Number(form.amount)
+    if (route.destination !== 'transfer' && (!typed || typed <= 0)) { setError('Enter the amount first'); return }
+    if (form.currency !== HOME_CURRENCY && !(Number(form.rate) > 0)) { setError(`Enter the ${form.currency} rate`); return }
+    const amount = toStoredAmount(typed || 0, form.currency, form.rate).amount
+    const description = form.description.trim()
+    const sources = incomeSourceOptions(settings)
+    const source = /salary|payroll|wages/i.test(description) && sources.includes('Salary') ? 'Salary' : sources.includes('Other') ? 'Other' : sources[0] || 'Other'
+    setRouting(true)
+    setError('')
+    try {
+      if (editing) {
+        if (
+          route.destination === 'transfer' &&
+          !(await confirmAction({
+            title: 'Delete this expense?',
+            message: "Moving your own money between accounts isn't spending, so it shouldn't count against your budget.",
+            confirmLabel: 'Delete',
+            danger: true,
+          }))
+        )
+          return
+        const err = await moveExpense(
+          { ...initial, date: form.date, description, amount, payment_method: form.payment_method },
+          route.destination === 'transfer' ? 'delete' : route.destination,
+          { asset: route.asset || description, tx_type: route.tx_type, source },
+        )
+        if (err) throw err
+        toast(route.destination === 'investment' ? 'Moved to Investments' : route.destination === 'income' ? 'Moved to income' : 'Expense deleted')
+      } else if (route.destination === 'investment') {
+        const { error: e } = await saveInvestmentRows([
+          investmentRow({ date: form.date, asset: route.asset || description, tx_type: route.tx_type, amount, notes: description }),
+        ])
+        if (e) throw new Error(e.message)
+        toast(`Saved to Investments · ${route.asset || description}`)
+      } else if (route.destination === 'income') {
+        const { error: e } = await saveIncomeEntry({
+          date: form.date,
+          source,
+          description,
+          amount,
+          payment_method: form.payment_method,
+          shared_profile_id: form.shared_profile_id ?? null,
+        })
+        if (e) throw new Error(e.message)
+        toast(`Logged as income · UGX ${fmt(amount)}`)
+      } else if (route.destination === 'bill') {
+        await logRecurring(route.bill, amount, form.date)
+        toast(`${route.bill.name} marked paid`)
+      }
+      onClose()
+    } catch (e) {
+      setError(e.message || 'Could not save it there')
+    } finally {
+      setRouting(false)
+    }
+  }
+  // Once you pick a category yourself, suggestions stop changing it.
+  const [categoryTouched, setCategoryTouched] = useState(editing)
+  const [suggested, setSuggested] = useState(null)
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
+  const setDescription = (value) => {
+    const tip = suggestCategory(value, { categories: categoryOptions, memory })
+    setSuggested(tip)
+    setForm((f) => ({
+      ...f,
+      description: value,
+      category: !categoryTouched && tip ? tip.category : f.category,
+    }))
+  }
+
   const handleSubmit = async () => {
-    const amount = Number(form.amount)
-    if (!form.amount || isNaN(amount) || amount <= 0) { setError('Enter an amount above 0'); return }
+    const typed = Number(form.amount)
+    if (!form.amount || isNaN(typed) || typed <= 0) { setError('Enter an amount above 0'); return }
+    if (form.currency !== HOME_CURRENCY && !(Number(form.rate) > 0)) { setError(`Enter the ${form.currency} rate`); return }
+    const money = toStoredAmount(typed, form.currency, form.rate)
+    const amount = money.amount
     if (!form.description.trim()) { setError('Add a description'); return }
     if (!form.date) { setError('Pick a date'); return }
+    let splitFields = {}
+    if (targetSpaceId && splitMembers.length) {
+      const result = splitPayload(split, amount, { userId: user?.id, initial })
+      if (result.error) { setError(result.error); return }
+      splitFields = result
+    }
     setSaving(true)
     setError('')
     const fields = {
       date: form.date,
       category: form.category,
       description: form.description.trim(),
-      amount,
+      ...money,
       payment_method: form.payment_method,
     }
+    if (canChooseSpace) fields.shared_profile_id = form.shared_profile_id
+    Object.assign(fields, splitFields)
     if (editing) {
       const { error: updErr } = await onUpdate(initial.id, fields)
       setSaving(false)
@@ -245,9 +387,14 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
       else onClose()
       return
     }
-    const { data, error } = await onAdd(fields)
+    const { data, error, offline } = await onAdd(fields)
     if (error) { setError(error.message); setSaving(false); return }
 
+    if (receiptFile && offline) {
+      setError('Saved on this device for now. Attach the receipt once it has synced.')
+      setSaving(false)
+      return
+    }
     if (receiptFile && data?.id) {
       try {
         const { path, name } = await uploadExpenseReceipt(receiptFile, data.id)
@@ -286,16 +433,42 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           )}
           {field('Date', <input type="date" value={form.date} onChange={e => set('date', e.target.value)} />)}
           {field('Category', (
-            <select value={form.category} onChange={e => set('category', e.target.value)}>
-              {categoryOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={form.category}
+                onChange={(e) => {
+                  setCategoryTouched(true)
+                  set('category', e.target.value)
+                }}
+              >
+                {categoryOptions.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <CategorySuggestion
+                suggestion={suggested}
+                current={form.category}
+                onUse={(cat) => {
+                  setCategoryTouched(true)
+                  set('category', cat)
+                }}
+              />
+            </>
           ))}
-          {field('Description', <input placeholder="e.g. Grocery run — Witu" value={form.description} onChange={e => set('description', e.target.value)} />)}
-          {field('Amount (UGX)', <input type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)} />)}
+          {field('Description', <input placeholder="e.g. Sugar, petrol, lunch at Java" value={form.description} onChange={e => setDescription(e.target.value)} />)}
+          <RouteSuggestion
+            suggestion={route}
+            editing={editing}
+            busy={routing}
+            onAccept={() => void acceptRoute()}
+            onDismiss={() => setDismissedRoutes((d) => [...d, route.destination])}
+          />
+          <AmountField
+            value={{ amount: form.amount, currency: form.currency, rate: form.rate }}
+            onChange={(v) => setForm((f) => ({ ...f, ...v }))}
+          />
           {field('Payment method', (
             <select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>
               {paymentOptions.map((p) => (
@@ -305,6 +478,17 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
               ))}
             </select>
           ))}
+          {canChooseSpace && (
+            <SpaceSelect value={form.shared_profile_id} onChange={(v) => set('shared_profile_id', v)} />
+          )}
+          {targetSpaceId && (
+            <SplitFields
+              members={splitMembers}
+              amount={toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0}
+              value={split}
+              onChange={setSplit}
+            />
+          )}
           {!editing && field(
             'Receipt (optional)',
             <div className="receipt-upload">
@@ -437,7 +621,7 @@ function SwipeToDelete({ onDelete, label, disabled, children }) {
   )
 }
 
-function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, deleting }) {
+function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, deleting, author, canAttach }) {
   const fileRef = useRef(null)
   const [receiptBusy, setReceiptBusy] = useState(false)
 
@@ -485,6 +669,24 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
             <span>{expense.category}</span>
             <span>·</span>
             <span>{expense.payment_method}</span>
+            {originalLabel(expense) && (
+              <>
+                <span>·</span>
+                <span>{originalLabel(expense)}</span>
+              </>
+            )}
+            {author && (
+              <>
+                <span>·</span>
+                <span className="entry-author">{author}</span>
+              </>
+            )}
+            {expense._pending && (
+              <>
+                <span>·</span>
+                <span className="entry-pending">Waiting to sync</span>
+              </>
+            )}
             {expense.source === 'google_sheet' && (
               <>
                 <span>·</span>
@@ -528,7 +730,7 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
           >
             <Receipt size={14} />
           </button>
-        ) : (
+        ) : canAttach && !expense._pending && (
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -561,6 +763,8 @@ export default function Expenses() {
   const paymentMethods = settings.payment_methods?.length ? settings.payment_methods : ['Card']
   const [month, setMonth] = useState(getCurrentMonth())
   const { expenses, loading, addExpense, addExpensesBulk, updateExpense, deleteExpense, refetch } = useExpenses(month)
+  const { user } = useAuth()
+  const { activeSpace, activeSpaceId, memberName } = useSpace()
   const [searchParams, setSearchParams] = useSearchParams()
   const [showForm, setShowForm] = useState(false)
   const toast = useToast()
@@ -573,8 +777,10 @@ export default function Expenses() {
   const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
-    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11
+    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11, ?q=coffee
+    // The URL is outside input that arrives after render, then gets cleared — an effect is right here.
     if (![...searchParams.keys()].length) return
+    /* eslint-disable react-hooks/set-state-in-effect */
     if (searchParams.get('scan') === '1') setShowScan(true)
     if (searchParams.get('sms') === '1') setShowSms(true)
     if (searchParams.get('add') === '1') setShowForm(true)
@@ -583,8 +789,14 @@ export default function Expenses() {
       setCategoryFilter(cat)
       setSearch('')
     }
+    const q = searchParams.get('q')
+    if (q) {
+      setSearch(q.slice(0, 80))
+      if (!cat) setCategoryFilter('')
+    }
     const m = searchParams.get('month')
     if (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) setMonth(m)
+    /* eslint-enable react-hooks/set-state-in-effect */
     setSearchParams({}, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -609,10 +821,24 @@ export default function Expenses() {
 
   const handleDelete = async (expense) => {
     const label = expense.description || expense.category
+    // Items from one scanned receipt share its file; deleting one item keeps the file for the others.
+    const sharedReceipt =
+      Boolean(expense.receipt_path) &&
+      expenses.some((o) => o.id !== expense.id && o.receipt_path === expense.receipt_path)
+    const losesReceipt = expense.receipt_path && !sharedReceipt
     // A deleted receipt file can't be brought back, so those still ask first.
-    if (expense.receipt_path && !window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})? Its receipt will be deleted too.`)) return
+    if (
+      losesReceipt &&
+      !(await confirmAction({
+        title: `Delete "${label}"?`,
+        message: `UGX ${fmt(expense.amount)}. Its receipt photo is deleted too and can't be brought back.`,
+        confirmLabel: 'Delete',
+        danger: true,
+      }))
+    )
+      return
     setDeleting(expense.id)
-    if (expense.receipt_path) {
+    if (losesReceipt) {
       try {
         await removeExpenseReceipt(expense)
       } catch {
@@ -627,7 +853,7 @@ export default function Expenses() {
     }
     toast({
       message: `Deleted "${label}"`,
-      action: expense.receipt_path
+      action: losesReceipt
         ? undefined
         : {
             label: 'Undo',
@@ -637,9 +863,16 @@ export default function Expenses() {
                 category: expense.category,
                 description: expense.description,
                 amount: expense.amount,
+                currency: expense.currency ?? HOME_CURRENCY,
+                original_amount: expense.original_amount ?? null,
+                fx_rate: expense.fx_rate ?? null,
                 payment_method: expense.payment_method,
+                shared_profile_id: expense.shared_profile_id ?? null,
                 source: expense.source,
                 sheet_row_key: expense.sheet_row_key ?? null,
+                // A restored entry is yours; someone else's receipt file stays in their folder.
+                receipt_path: expense.user_id === user?.id ? expense.receipt_path ?? null : null,
+                receipt_name: expense.user_id === user?.id ? expense.receipt_name ?? null : null,
               })
               toast(undoErr ? { tone: 'error', message: "Couldn't restore it." } : `Restored "${label}"`)
               if (!undoErr) void refetch()
@@ -650,7 +883,14 @@ export default function Expenses() {
 
   const addExpenseWithToast = async (fields) => {
     const result = await addExpense(fields)
-    if (!result.error) toast(`Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`)
+    if (!result.error) {
+      refreshCategoryMemory()
+      toast(
+        result.offline
+          ? `Saved ${fields.description || fields.category} on this device. It syncs when you're back online.`
+          : `Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`,
+      )
+    }
     return result
   }
 
@@ -662,6 +902,7 @@ export default function Expenses() {
         <div>
           <h1 className="page-title">Expenses</h1>
           <p className="page-subtitle">
+            {activeSpace && <span className="space-subtitle">{activeSpace.name} · </span>}
             Total:{' '}
             <span style={{ color: 'var(--text)', fontWeight: 600 }}>UGX {fmt(total)}</span>
           </p>
@@ -683,8 +924,6 @@ export default function Expenses() {
         </div>
       </header>
 
-      <ExpenseSheetSync />
-
       {showCsv && (
         <ImportPasteModal
           categories={categories}
@@ -701,8 +940,10 @@ export default function Expenses() {
           categories={categories}
           paymentMethods={paymentMethods}
           onAdd={addExpense}
+          onAddMany={addExpensesBulk}
           onClose={() => {
             setShowScan(false)
+            refreshCategoryMemory()
             void refetch()
           }}
         />
@@ -807,6 +1048,12 @@ export default function Expenses() {
                         onDelete={handleDelete}
                         onEdit={setEditingExpense}
                         onReceiptUpdated={() => void refetch()}
+                        author={
+                          activeSpaceId
+                            ? `${memberName(e.paid_by || e.user_id)} paid${e.split?.mode === 'none' ? ' · not split' : e.split?.mode === 'custom' ? ' · custom split' : ''}`
+                            : null
+                        }
+                        canAttach={e.user_id === user?.id}
                       />
                     </SwipeToDelete>
                   </div>
@@ -816,6 +1063,10 @@ export default function Expenses() {
           ))}
         </div>
       )}
+
+      <div style={{ marginTop: 24 }}>
+        <ExpenseSheetSync />
+      </div>
     </div>
   )
 }

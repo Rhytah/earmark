@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Check, MessageSquareText, ChevronDown, ChevronUp } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
+import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
-import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
+import { useCategoryMemory } from '../lib/categorySuggest'
+import { INVESTMENT_KINDS, buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts, undoSavedDrafts } from '../lib/smsImport'
+import { classifySender } from '../lib/smsSenders'
 import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
 import { LINK_QUEUE_KEY } from '../lib/smsShare'
 import { Btn } from './UI'
@@ -55,13 +58,29 @@ function wasHandled(body) {
 
 export default function IncomingSmsPrompt() {
   const { settings } = useAppSettings()
+  const { activeSpaceId } = useSpace()
   const toast = useToast()
   const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
+  // Read when a draft is built; kept in a ref so a late load doesn't reset a draft being edited.
+  const memory = useCategoryMemory()
+  const memoryRef = useRef(memory)
+  useEffect(() => {
+    memoryRef.current = memory
+  }, [memory])
   const paymentMethods = useMemo(
     () => (settings.payment_methods?.length ? settings.payment_methods : ['Mobile money', 'Bank transfer', 'Cash']),
     [settings.payment_methods],
   )
   const incomeSources = useMemo(() => incomeSourceOptions(settings), [settings])
+  // SMS rules, read through a ref so the queue callbacks stay stable.
+  const rules = useRef(settings.sms_automation)
+  useEffect(() => {
+    rules.current = settings.sms_automation
+  }, [settings.sms_automation])
+  const parseOne = useCallback(
+    (body, date) => parseInboxMessages([{ body, date }], { ownAccounts: rules.current?.own_accounts ?? [] })[0],
+    [],
+  )
 
   // Queue of raw messages: { id, body, date, origin: 'android' | 'link' }
   const [queue, setQueue] = useState(() => readJson(LINK_QUEUE_KEY, []))
@@ -76,7 +95,11 @@ export default function IncomingSmsPrompt() {
       const add = items.filter((it) => it.body && !keys.has(bodyKey(it.body)) && !wasHandled(it.body))
       // Codes, failed transactions, promos: not worth a prompt. Android ones are cleared from the native queue too.
       const [keep, drop] = [[], []]
-      for (const it of add) (parseInboxMessages([{ body: it.body }])[0]?.kind === 'skip' ? drop : keep).push(it)
+      // Moves between your own accounts aren't worth a prompt either.
+      for (const it of add) {
+        const tx = parseOne(it.body)
+        ;(tx?.kind === 'skip' || tx?.ownTransfer ? drop : keep).push(it)
+      }
       const droppedIds = drop.filter((it) => it.origin === 'android').map((it) => it.id)
       if (droppedIds.length) SmsInbox.removePending({ ids: droppedIds }).catch(() => {})
       if (!keep.length) return prev
@@ -86,7 +109,7 @@ export default function IncomingSmsPrompt() {
       writeJson(LINK_QUEUE_KEY, next.filter((q) => q.origin !== 'android'))
       return next
     })
-  }, [])
+  }, [parseOne])
 
   const removeItem = useCallback((item) => {
     if (!item) return
@@ -126,9 +149,17 @@ export default function IncomingSmsPrompt() {
 
   // iPhone Shortcuts / any earmark://sms link, and in-page events.
   useEffect(() => {
-    const addText = (body, date) =>
-      enqueue([{ id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, body, date: date ?? Date.now(), origin: 'link' }])
-    const stopLinks = listenForSmsLinks((text) => addText(text))
+    const addText = (body, date, address) =>
+      enqueue([
+        {
+          id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          body,
+          date: date ?? Date.now(),
+          origin: 'link',
+          ...(address ? { address } : {}),
+        },
+      ])
+    const stopLinks = listenForSmsLinks((text, sender) => addText(text, undefined, sender))
     const onEvent = (e) => e.detail?.body && addText(e.detail.body, e.detail.date)
     window.addEventListener('earmark:sms-incoming', onEvent)
     return () => {
@@ -143,22 +174,45 @@ export default function IncomingSmsPrompt() {
   useEffect(() => {
     if (!current) return undefined
     let cancelled = false
-    const [tx] = parseInboxMessages([{ body: current.body, date: current.date }])
-    if (!tx || tx.kind === 'skip') {
+    const tx = parseOne(current.body, current.date)
+    if (!tx || tx.kind === 'skip' || tx.ownTransfer) {
       Promise.resolve().then(() => !cancelled && removeItem(current))
       return () => {
         cancelled = true
       }
     }
-    const opts = { categories, paymentMethods, incomeSources }
+    const opts = { categories, paymentMethods, incomeSources, memory: memoryRef.current, investmentsCategory: settings.investments_category }
     const d = buildDraft(tx, current.id, opts)
     // In the prompt a withdrawal is offered as an expense; the user can still dismiss it.
-    if (tx.kind === 'transfer') d.kind = 'expense'
+    if (tx.kind === 'transfer' && d.kind === 'skip') d.kind = 'expense'
     const check = tx.ref ? findExistingRefs([tx.ref]).catch(() => new Set()) : Promise.resolve(new Set())
     check.then((found) => {
       if (cancelled) return
       if (tx.ref && found.has(safeRef(tx.ref))) {
         removeItem(current)
+        return
+      }
+      // Trusted sender (Settings › SMS): add it without asking, with Undo.
+      const sender = classifySender(current.address)
+      const trusted =
+        sender &&
+        (rules.current?.auto_senders ?? []).includes(sender.group === 'bank' ? 'Bank' : sender.name) &&
+        (tx.kind === 'expense' || tx.kind === 'income')
+      if (trusted) {
+        removeItem(current)
+        saveDrafts([d], { includeFees: true, fallbackCategory: categories[0], sharedProfileId: activeSpaceId }).then((res) => {
+          if (res.error) {
+            toast({ tone: 'error', message: `Couldn't add the ${sender.name} message: ${res.error.message}` })
+            return
+          }
+          toast({
+            message: `Added from ${sender.name}: ${d.kind === 'income' ? '+' : '−'}UGX ${fmt(draftAmount(d, true))} · ${d.kind === 'income' ? d.source : d.category}`,
+            action: {
+              label: 'Undo',
+              onClick: () => void undoSavedDrafts(res.ids).then((err) => toast(err ? { tone: 'error', message: "Couldn't undo it." } : 'Removed')),
+            },
+          })
+        })
         return
       }
       setDraft(d)
@@ -168,23 +222,25 @@ export default function IncomingSmsPrompt() {
     return () => {
       cancelled = true
     }
-  }, [current, categories, paymentMethods, incomeSources, removeItem])
+  }, [current, categories, paymentMethods, incomeSources, removeItem, parseOne, activeSpaceId, toast, settings.investments_category])
 
   if (!current || !draft || draftFor !== current.id) return null
 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const amount = draftAmount(draft, true)
   const isIncome = draft.kind === 'income'
+  const isInvestment = draft.kind === 'investment'
+  const target = isInvestment ? 'Investments' : isIncome ? 'income' : 'expenses'
 
   const accept = async () => {
     setBusy(true)
-    const res = await saveDrafts([draft], { includeFees: true, fallbackCategory: categories[0] })
+    const res = await saveDrafts([draft], { includeFees: true, fallbackCategory: categories[0], sharedProfileId: activeSpaceId })
     setBusy(false)
     if (res.error) {
       toast({ tone: 'error', message: `Couldn't save: ${res.error.message}` })
       return
     }
-    toast(`${isIncome ? 'Added to income' : 'Added to expenses'} · UGX ${fmt(amount)}`)
+    toast(`Added to ${target} · UGX ${fmt(amount)}`)
     removeItem(current)
   }
 
@@ -212,8 +268,8 @@ export default function IncomingSmsPrompt() {
       </div>
 
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 6 }}>
-        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap', color: isIncome ? 'var(--green)' : 'var(--text)' }}>
-          {isIncome ? '+' : '−'}UGX {fmt(amount)}
+        <span style={{ fontSize: 22, fontWeight: 800, whiteSpace: 'nowrap', color: isIncome ? 'var(--green)' : isInvestment ? 'var(--accent)' : 'var(--text)' }}>
+          {isIncome ? '+' : isInvestment ? '' : '−'}UGX {fmt(amount)}
         </span>
         <span style={{ fontSize: 12, color: 'var(--muted)', textAlign: 'right' }}>
           {draft.tx.label}
@@ -221,7 +277,10 @@ export default function IncomingSmsPrompt() {
         </span>
       </div>
       <div style={{ fontSize: 13, marginTop: 2, wordBreak: 'break-word' }}>{draft.description}</div>
-      {draft.tx.fee > 0 && !isIncome && (
+      {isInvestment && draft.investment?.suggested && (
+        <div className="route-note">Looks like an investment in {draft.investment.asset}, so it goes to Investments, not spending.</div>
+      )}
+      {draft.tx.fee > 0 && draft.kind === 'expense' && (
         <div style={{ fontSize: 11, color: 'var(--muted)' }}>Includes UGX {fmt(draft.tx.fee)} in fees</div>
       )}
       {draft.tx.kind === 'transfer' && (
@@ -235,6 +294,7 @@ export default function IncomingSmsPrompt() {
           {[
             ['expense', 'Expense'],
             ['income', 'Income'],
+            ['investment', 'Investment'],
           ].map(([k, label]) => (
             <button
               key={k}
@@ -247,7 +307,15 @@ export default function IncomingSmsPrompt() {
             </button>
           ))}
         </div>
-        {isIncome ? (
+        {isInvestment ? (
+          <select
+            value={draft.investment?.tx_type ?? 'deposit'}
+            onChange={(e) => set({ investment: { ...draft.investment, tx_type: e.target.value } })}
+            aria-label="What happened"
+          >
+            {INVESTMENT_KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        ) : isIncome ? (
           <select value={draft.source} onChange={(e) => set({ source: e.target.value })} aria-label="Income source">
             {incomeSources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
@@ -263,6 +331,15 @@ export default function IncomingSmsPrompt() {
       </button>
       {editing && (
         <div className="sms-import-fields" style={{ marginTop: 4 }}>
+          {isInvestment && (
+            <input
+              value={draft.investment?.asset ?? ''}
+              onChange={(e) => set({ investment: { ...draft.investment, asset: e.target.value } })}
+              aria-label="Investment"
+              placeholder="Which investment"
+              style={{ gridColumn: 'span 2' }}
+            />
+          )}
           <input type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} aria-label="Date" />
           <input inputMode="decimal" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} aria-label="Amount" />
           <select value={draft.payment_method} onChange={(e) => set({ payment_method: e.target.value })} aria-label="Payment method" style={{ gridColumn: 'span 2' }}>
@@ -275,7 +352,7 @@ export default function IncomingSmsPrompt() {
 
       <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
         <Btn onClick={() => void accept()} disabled={busy || amount <= 0 || !draft.date} style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}>
-          <Check size={15} /> {busy ? 'Adding…' : isIncome ? 'Add to income' : 'Add to expenses'}
+          <Check size={15} /> {busy ? 'Adding…' : `Add to ${target}`}
         </Btn>
         <Btn variant="ghost" onClick={() => removeItem(current)} disabled={busy}>
           Dismiss

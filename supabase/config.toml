@@ -15,3 +15,6 @@ verify_jwt = false
 
 [functions.admin-actions]
 verify_jwt = false
+
+[functions.send-invite-email]
+verify_jwt = false
