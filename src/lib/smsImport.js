@@ -1,9 +1,15 @@
 import { supabase } from './supabase'
 import { describeSmsTx, smsDefaults } from './smsTransactions'
+import { refreshCategoryMemory, suggestCategory } from './categorySuggest'
 
-/** Editable draft for one parsed SMS transaction. */
+/** Editable draft for one parsed SMS transaction. opts.memory: from useCategoryMemory(), optional. */
 export function buildDraft(tx, id, opts) {
   const d = smsDefaults(tx, opts)
+  // Paid this person or shop before? Use the category you chose then.
+  if (tx.kind !== 'income' && tx.counterparty && opts.memory) {
+    const tip = suggestCategory(tx.counterparty, { categories: opts.categories, memory: opts.memory })
+    if (tip?.reason === 'history') d.category = tip.category
+  }
   // Withdrawals move your own money into cash, so they are not spending by default.
   const kind = tx.kind === 'transfer' ? 'skip' : tx.kind
   return {
@@ -74,7 +80,10 @@ export async function saveDrafts(drafts, { includeFees = true, fallbackCategory 
   ])
   const savedExpenses = expRes.error ? 0 : expenses.length
   const savedIncome = incRes.error ? 0 : income.length
-  if (savedExpenses) window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
+  if (savedExpenses) {
+    refreshCategoryMemory()
+    window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
+  }
   if (savedIncome) window.dispatchEvent(new CustomEvent('earmark:income-changed'))
 
   let error = null

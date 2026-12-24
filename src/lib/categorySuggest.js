@@ -23,11 +23,16 @@ function loadMemory() {
         if (error) throw error
         const memory = new Map()
         for (const row of data || []) {
-          const key = itemKey(splitDescription(row.description).item)
-          if (!key || !row.category) continue
-          const counts = memory.get(key) || {}
-          counts[row.category] = (counts[row.category] || 0) + 1
-          memory.set(key, counts)
+          if (!row.category) continue
+          // "Sugar · Shoprite" files under "sugar"; "Jane Nakato · lunch · Ref 123" (from an SMS) under "jane nakato".
+          const first = String(row.description || '').split(' · ')[0].replace(/^From\s+/i, '')
+          const keys = new Set([itemKey(splitDescription(row.description).item), itemKey(first)])
+          for (const key of keys) {
+            if (!key) continue
+            const counts = memory.get(key) || {}
+            counts[row.category] = (counts[row.category] || 0) + 1
+            memory.set(key, counts)
+          }
         }
         return memory
       })

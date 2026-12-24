@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { X, Check, MessageSquareText, ChevronDown, ChevronUp } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
+import { useCategoryMemory } from '../lib/categorySuggest'
 import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
 import { LINK_QUEUE_KEY } from '../lib/smsShare'
@@ -57,6 +58,12 @@ export default function IncomingSmsPrompt() {
   const { settings } = useAppSettings()
   const toast = useToast()
   const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
+  // Read when a draft is built; kept in a ref so a late load doesn't reset a draft being edited.
+  const memory = useCategoryMemory()
+  const memoryRef = useRef(memory)
+  useEffect(() => {
+    memoryRef.current = memory
+  }, [memory])
   const paymentMethods = useMemo(
     () => (settings.payment_methods?.length ? settings.payment_methods : ['Mobile money', 'Bank transfer', 'Cash']),
     [settings.payment_methods],
@@ -150,7 +157,7 @@ export default function IncomingSmsPrompt() {
         cancelled = true
       }
     }
-    const opts = { categories, paymentMethods, incomeSources }
+    const opts = { categories, paymentMethods, incomeSources, memory: memoryRef.current }
     const d = buildDraft(tx, current.id, opts)
     // In the prompt a withdrawal is offered as an expense; the user can still dismiss it.
     if (tx.kind === 'transfer') d.kind = 'expense'

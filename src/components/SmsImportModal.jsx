@@ -5,6 +5,7 @@ import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages, parseSmsMessages } from '../lib/smsTransactions'
+import { useCategoryMemory } from '../lib/categorySuggest'
 import { buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { canReadSmsInbox, isNativeApp } from '../lib/native'
 import AutoImportSettings from './AutoImportSettings'
@@ -26,6 +27,7 @@ export default function SmsImportModal({ onClose, onImported }) {
     [settings.payment_methods],
   )
   const incomeSources = useMemo(() => incomeSourceOptions(settings), [settings])
+  const memory = useCategoryMemory()
 
   const [text, setText] = useState('')
   const [rows, setRows] = useState([])
@@ -36,7 +38,7 @@ export default function SmsImportModal({ onClose, onImported }) {
   const canReadClipboard = typeof navigator !== 'undefined' && Boolean(navigator.clipboard?.readText)
 
   const showPhoneMessages = (messages, { days }) => {
-    const opts = { categories, paymentMethods, incomeSources }
+    const opts = { categories, paymentMethods, incomeSources, memory }
     const txs = parseInboxMessages(messages).filter((tx) => tx.kind !== 'skip')
     setText('')
     setRows(txs.map((tx, i) => initialRow(tx, i, opts)))
@@ -45,7 +47,7 @@ export default function SmsImportModal({ onClose, onImported }) {
 
   const applyText = (next) => {
     setText(next)
-    const opts = { categories, paymentMethods, incomeSources }
+    const opts = { categories, paymentMethods, incomeSources, memory }
     setRows(next.trim() ? parseSmsMessages(next).map((tx, i) => initialRow(tx, i, opts)) : [])
   }
 

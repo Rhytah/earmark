@@ -31,6 +31,12 @@ const STARTERS = [
   /^(?:TID|Trans(?:action)?\s*ID|Ref)\s*[:.]/i,
   /^(?:Your|A)\s+(?:account|a\/c|acct)\b/i,
   /^\[?\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/,
+  // Airtel Money opens with the action in capitals: "RECEIVED. TID …", "SENT.TID …"
+  /^(?:RECEIVED|SENT|PAID|WITHDRAWN|DEPOSITED|DEPOSIT|PAYMENT|BOUGHT|TRANSFERRED)\b\s*[.:,]/i,
+  /^(?:Acct|A\/C|Account)\b/i,
+  /^(?:Card|POS|ATM)\s+(?:purchase|payment|withdrawal|transaction)/i,
+  /^Your (?:payment|transfer|deposit|withdrawal|MoMo|mobile money)\b/i,
+  /^(?:UGX|USh|Shs)\s?\d/i,
 ]
 
 function toNumber(s) {
@@ -115,33 +121,87 @@ function findFee(text) {
 }
 
 function findRef(text) {
-  const m = text.match(
-    /\b(?:Financial\s+Transaction\s+Id|Transaction\s+(?:Id|ID|No\.?|Ref(?:erence)?)|Trans(?:action)?\.?\s*ID|TxnId|TID|Txn|Ref(?:erence)?(?:\s*No\.?)?|ID)\s*[:#.]?\s*([A-Z0-9][A-Z0-9.-]{4,})/i,
+  // The transaction's own ID first; "Merchant ID" or "Agent ID" are not references.
+  const strong = text.match(
+    /\b(?:Financial\s+Transaction\s+Id|Transaction\s+(?:Id|ID|No\.?|Ref(?:erence)?)|Trans(?:action)?\.?\s*ID|TxnId|TID|Txn\s*(?:Id|No)?)\s*[:#.]?\s*([A-Z0-9][A-Z0-9.-]{4,})/i,
   )
+  const m =
+    strong ||
+    text.match(/\b(?<!(?:merchant|agent|till|meter)\s)(?:Ref(?:erence)?(?:\s*No\.?)?|ID)\s*[:#.]?\s*([A-Z0-9][A-Z0-9.-]{4,})/i)
   return m ? m[1].replace(/[.-]+$/, '') : ''
 }
 
-function cleanName(s) {
-  return String(s || '')
-    .replace(/\(?\+?\d[\d\s-]{6,}\)?/g, '') // phone numbers
-    .replace(/\s{2,}/g, ' ')
-    .replace(/[\s,.:;-]+$/, '')
-    .trim()
+const PHONE = String.raw`\(?\+?\d[\d\s-]{7,}\d\)?`
+
+const KEEP_CAPS = new Set(['MTN', 'KCB', 'ABSA', 'URA', 'NSSF', 'KFC', 'ATM', 'POS', 'UK', 'USA', 'DFCU', 'SMC', 'II', 'III'])
+
+function titleCase(name) {
+  // SHOUTED NAMES → Title Case. Abbreviations stay in capitals: known ones, and words with no vowels (NWSC, DSTV).
+  if (name !== name.toUpperCase()) return name
+  return name
+    .split(' ')
+    .map((w) => {
+      const bare = w.replace(/[^A-Z]/g, '')
+      if (KEEP_CAPS.has(bare) || (bare.length >= 2 && !/[AEIOUY]/.test(bare) && !/^(?:RD|ST|LTD)$/.test(bare))) return w
+      return w.charAt(0) + w.slice(1).toLowerCase()
+    })
+    .join(' ')
+    .replace(/\b(?:Ltd|Plc|Llc)\b/g, (w) => (w === 'Ltd' ? 'Ltd' : w.toUpperCase()))
 }
 
-const NAME_STOP = '(?=\\s*(?:\\(|,|\\.|;|\\bon\\b|\\bat\\b|\\bwith\\b|\\bvia\\b|\\breason\\b|\\bref\\b|\\bfee\\b|\\btid\\b|\\btrans|\\bid\\b|\\bnew\\b|\\byour\\b|\\bbal|\\d{6,}|$))'
+function cleanName(s) {
+  const name = String(s || '')
+    .replace(new RegExp(PHONE, 'g'), ' ') // phone numbers before or after the name
+    .replace(/^(?:the\s+)?(?:agent|merchant|till)\b\s*(?:id|code|no\.?)?\s*[:#]?\s*/i, '')
+    .replace(/^[\s,.:;()-]+|[\s,.:;()-]+$/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+  if (name.replace(/[^A-Za-z]/g, '').length < 2) return ''
+  if (/^(?:UGX|USh|Shs?|KES|KSh|TZS|RWF)\b/i.test(name)) return '' // "for UGX 10,000" is not a name
+  if (/^(?:you|your|account|a\/c|mobile money|momo|wallet|agent|merchant|bank)$/i.test(name)) return ''
+  return titleCase(name)
+}
 
-function findCounterparty(text, direction) {
-  const word = direction === 'in' ? 'from' : '(?:to|at|for)'
-  const re = new RegExp(`\\b${word}\\s+(?:the\\s+)?(?:agent\\s+)?([A-Za-z&'@*][A-Za-z0-9&'@*. -]{1,60}?)${NAME_STOP}`, 'i')
+// Where a name ends: punctuation, a date, a balance or fee, or the next clause.
+const NAME_END = new RegExp(
+  String.raw`\s*(?:[(,;]|\.(?:\s|$)|\s-\s(?=\D)|\b(?:on|at|for|with|via|was|has|is|have|reason|message|ref|fee|fees|charge|charges|tax|tid|txn|trans\w*|id|new|your|bal\w*|avail\w*|date|token|valid|meter|units)\b|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|20\d{2}-\d{2}|$)`,
+  'i',
+)
+
+function nameAfter(text, words) {
+  const re = new RegExp(String.raw`\b(?:${words})\s+((?:${PHONE}\s*[-,]?\s*)?(?:the\s+)?(?:agent\s+(?:id\s*:?\s*)?(?:\d+\s*)?(?:-\s*)?(?:${PHONE}\s*[-,]?\s*)?)?)([A-Za-z&'@*][^]*)`, 'i')
   const m = text.match(re)
-  const name = cleanName(m?.[1])
-  if (!name || /^(your|account|a\/c|mobile money|momo|wallet)$/i.test(name)) return ''
+  if (!m) return ''
+  const rest = m[2]
+  const end = rest.search(NAME_END)
+  return cleanName(rest.slice(0, end < 0 ? 60 : Math.min(end, 60)))
+}
+
+/** Bank narrations: "POS PURCHASE CARREFOUR OASIS MALL", "TRF FROM DAVID KAGGWA". */
+function nameFromNarration(s) {
+  const n = String(s || '')
+    .replace(/\b(?:POS|PURCHASE|CARD|PAYMENT|PMT|TRF|TRANSFER|EFT|RTGS|ACH|DR|CR|FROM|TO|AT|DEBIT|CREDIT|ONLINE|WEB|VISA|MASTERCARD)\b\s*/gi, ' ')
+  const end = n.search(/\s\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\.\s|$/)
+  return cleanName(n.slice(0, end))
+}
+
+function findCounterparty(text, direction, reason) {
+  let name =
+    direction === 'in'
+      ? nameAfter(text, 'from|by') || nameAfter(text, 'at') // "from JOHN", "sent to you by PAUL", "deposited at agent …"
+      : nameAfter(text, 'to|at') || nameAfter(text, 'for')
+  if (!name && direction === 'from') name = nameAfter(text, 'from|at')
+  // Bank alerts: the shop is in the narration or right after the amount ("DR UGX 45,000 POS SHELL NAKAWA").
+  if (!name && reason) name = nameFromNarration(reason)
+  if (!name) {
+    const m = text.match(/\b(?:DR|CR)\s+(?:UGX|USh|Shs)?\s*[\d,]+(?:\.\d{1,2})?\s+([^.]+)/i)
+    if (m) name = nameFromNarration(m[1])
+  }
   return name
 }
 
 function findReason(text) {
-  const m = text.match(/\b(?:Reason|Message|Narration|Description|Memo|Note)\s*[:-]\s*([^.\n]{1,80})/i)
+  const m = text.match(/\b(?:Reason|Message|Narration|Description|Desc|Details|Memo|Note|Purpose)\s*[:-]\s*([^.\n]{1,80})/i)
   return m ? m[1].trim() : ''
 }
 
@@ -156,18 +216,22 @@ const SKIP_RULES = [
   [/\b(otp|one[- ]time (?:pin|password)|verification code|security code)\b/i, 'Code / OTP'],
   [/\b(failed|unsuccessful|declined|insufficient|could not be (?:completed|processed)|not successful)\b/i, 'Failed transaction'],
   [/\b(reversed|reversal|has been cancelled|refund pending)\b/i, 'Reversal'],
-  [/\bbalance (?:is|enquiry|inquiry)\b/i, 'Balance check'],
+  [/^(?!.*\b(?:sent|received|paid|withdrawn|bought|deposited|debited|credited|transferred|purchase)\b).*\bbalance (?:is|enquiry|inquiry)\b/i, 'Balance check'],
   [/\b(dial|win|promo|offer|bonus points|bundle offer|congratulations)\b(?!.*\b(sent|received|paid)\b)/i, 'Promotion'],
 ]
 
 /** Classify one message. Order matters: specific phrases first. */
 function classify(text) {
   const t = text
-  // Money arriving
-  if (/\bcash\s*deposit|\bdeposit(?:ed)?\b.{0,40}\b(to|into|in)\s+(your|a\/c|acct|account)|\byou have deposited\b|\bdeposit of\b/i.test(t)) {
+  // Money arriving: cash put into your own wallet or account
+  if (/\bcash\s*deposit|\byou have deposited\b|^deposit(?:ed)?\b|\bdeposit of\b|\bdeposit(?:ed)?\b.{0,40}\b(?:to|into|in)\s+(?:your|a\/c|acct|account)/i.test(t)) {
     return { kind: 'income', direction: 'in', label: 'Cash deposit' }
   }
-  if (/\b(you have received|received|has sent you|credited|credit(?:ed)? to|incoming)\b/i.test(t) && !/\b(you have sent|debited)\b/i.test(t)) {
+  // Clearly incoming, even though some of these contain "sent"
+  if (
+    /\b(?:you have received|you received|received from|(?:has been |was )?sent to you|has sent you|credited|credit alert|incoming)\b|^received\b|\bCR\s+(?:UGX|USh|Shs|\d)/i.test(t) &&
+    !/\b(?:you have sent|you have paid|your payment|debited)\b/i.test(t)
+  ) {
     return { kind: 'income', direction: 'in', label: 'Money received' }
   }
   // Moving own money to cash
@@ -175,20 +239,24 @@ function classify(text) {
     return { kind: 'transfer', direction: 'from', label: 'Cash withdrawal' }
   }
   // Money leaving
-  if (/\b(airtime|data bundle|internet bundle)\b/i.test(t)) {
+  if (/\b(airtime|data bundle|internet bundle|\d+\s*[GM]B\b.{0,20}bundle|bundle)\b/i.test(t) && /\b(bought|purchase|paid|buy)\b/i.test(t)) {
     return { kind: 'expense', direction: 'out', label: 'Airtime / data' }
   }
   if (/\b(bought|purchase[ds]?)\b/i.test(t)) {
     return { kind: 'expense', direction: 'out', label: 'Purchase' }
   }
-  if (/\b(you have paid|paid|payment (?:of|to|made)|pay(?:ment)? for|merchant|bill|yaka|umeme|nwsc|dstv|gotv|startimes)\b/i.test(t)) {
+  if (/\b(you have paid|paid|payment (?:of|to|made|for)|your payment|pay(?:ment)? for|merchant|bill|yaka|umeme|nwsc|dstv|gotv|startimes)\b/i.test(t)) {
     return { kind: 'expense', direction: 'out', label: 'Payment' }
   }
-  if (/\b(debited|debit)\b/i.test(t)) {
+  if (/\b(debited|debit)\b|\bDR\s+(?:UGX|USh|Shs|\d)/i.test(t)) {
     return { kind: 'expense', direction: 'out', label: 'Account debit' }
   }
   if (/\b(you have sent|sent|transferred|transfer (?:of|to))\b/i.test(t)) {
     return { kind: 'expense', direction: 'out', label: 'Money sent' }
+  }
+  // Last: a bare "received" with nothing that says it was your payment
+  if (/\breceived\b/i.test(t) && !/\b(payment|paid)\b/i.test(t)) {
+    return { kind: 'income', direction: 'in', label: 'Money received' }
   }
   return null
 }
@@ -241,7 +309,7 @@ export function parseSmsMessage(raw, { today = new Date().toISOString().slice(0,
     fee: cls.kind === 'income' ? 0 : findFee(text),
     date: date || today,
     dateGuessed: !date,
-    counterparty: findCounterparty(text, cls.direction === 'out' ? 'out' : 'in'),
+    counterparty: findCounterparty(text, cls.direction, findReason(text)),
     reason: findReason(text),
     ref: findRef(text),
   }
@@ -284,7 +352,9 @@ export function describeSmsTx(tx) {
   else if (tx.kind === 'income') main = who ? `From ${who}` : 'Money received'
   else main = who || tx.label
   const parts = [main]
-  if (tx.reason && !main.toLowerCase().includes(tx.reason.toLowerCase())) parts.push(tx.reason)
+  // Skip the reason when it only repeats the name (bank narrations like "POS PURCHASE SHELL NAKAWA").
+  const reason = tx.reason?.toLowerCase()
+  if (reason && !main.toLowerCase().includes(reason) && !(who && reason.includes(who.toLowerCase()))) parts.push(tx.reason)
   if (tx.ref) parts.push(`Ref ${tx.ref}`)
   return parts.join(' · ').slice(0, 1000)
 }
