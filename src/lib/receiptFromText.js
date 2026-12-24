@@ -234,6 +234,26 @@ export function categoryForItem(name, categories, fallback) {
   return fallback
 }
 
+/**
+ * Category from keywords alone, or null when nothing matches.
+ * Checks what the thing is (sugar, petrol), then the kind of shop (supermarket, cafe),
+ * then whether a category's own name is in the text.
+ */
+export function categoryHint(text, categories) {
+  const lower = String(text || '').toLowerCase()
+  if (!lower.trim()) return null
+  for (const [re, cat] of [...ITEM_HINTS, ...CATEGORY_HINTS]) {
+    if (re.test(lower)) {
+      const hit = matchFromList(cat, categories, null)
+      if (hit) return hit
+    }
+  }
+  for (const cat of categories || []) {
+    if (cat.length > 3 && lower.includes(String(cat).toLowerCase())) return cat
+  }
+  return null
+}
+
 // Lines inside the item list that are never items.
 const NOT_ITEM =
   /\b(?:tin|tel|phone|fax|date|time|cashier|till|served|receipt|invoice|fdn|fiscal|verification|device|serial|efris|vat|tax|change|tendered|cash|card|momo|mobile\s*money|discount|saving|points|balance|rounding|qty|quantity|description|unit\s*price|price|amount|items?\s*(?:count|sold)?|no\.?\s*of)\b|www\.|@\s*\w+\.|^[-=*_.\s]+$/i

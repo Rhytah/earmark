@@ -14,6 +14,8 @@ import { computeTrackerSummary, enabledTrackers, getTrackerIcon } from '../lib/t
 import { buildSpendingProfile } from '../lib/spendingProfile'
 import { useSpendingGamification } from '../lib/useSpendingGamification'
 import SpendingProfileGame from '../components/SpendingProfileGame'
+import SpendingInsightsCard from '../components/SpendingInsightsCard'
+import { buildSpendingInsights } from '../lib/spendingInsights'
 import TrackReminderBanner from '../components/TrackReminderBanner'
 import { Card, ProgressBar, SectionTitle, Badge, MonthPicker, Spinner } from '../components/UI'
 
@@ -124,7 +126,7 @@ export default function Dashboard() {
   const trackers = useMemo(() => enabledTrackers(settings.trackers), [settings.trackers])
   const trackerIds = useMemo(() => trackers.map((t) => t.id), [trackers])
   const { expenses, loading } = useExpenses(month)
-  const { expenses: profileExpenses } = useExpensesHistory(6, month)
+  const { expenses: profileExpenses, loading: historyLoading } = useExpensesHistory(6, month)
   const { transactions } = useInvestments(month)
   const { logsByTracker, loading: trackersLoading } = useTrackerLogsBatch(month, trackerIds)
 
@@ -230,6 +232,16 @@ export default function Dashboard() {
 
   const spendingGame = useSpendingGamification(spendingProfile)
 
+  const spendingInsights = useMemo(
+    () =>
+      buildSpendingInsights(profileExpenses, {
+        month,
+        income: monthlyIncome,
+        colors: Object.fromEntries(budget.map((b) => [b.category, b.color])),
+      }),
+    [profileExpenses, month, monthlyIncome, budget],
+  )
+
   return (
     <div className="page">
       <header className="page-header">
@@ -304,6 +316,8 @@ export default function Dashboard() {
           <span>Reports</span>
         </Link>
       </div>
+
+      <SpendingInsightsCard insights={spendingInsights} loading={historyLoading && !profileExpenses.length} />
 
       {!loading && expenses.length === 0 && (
         <Card style={{ marginBottom: '1.5rem', borderColor: 'var(--amber)' }}>

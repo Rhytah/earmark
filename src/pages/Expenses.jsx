@@ -14,6 +14,8 @@ import { fmt, getCurrentMonth } from '../lib/constants'
 import ExpenseSheetSync from '../components/ExpenseSheetSync'
 import { useToast } from '../context/toastContext'
 import ScanReceiptModal from '../components/ScanReceiptModal'
+import CategorySuggestion from '../components/CategorySuggestion'
+import { refreshCategoryMemory, suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import SmsImportModal from '../components/SmsImportModal'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
@@ -221,8 +223,22 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
   const [receiptFile, setReceiptFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const memory = useCategoryMemory()
+  // Once you pick a category yourself, suggestions stop changing it.
+  const [categoryTouched, setCategoryTouched] = useState(editing)
+  const [suggested, setSuggested] = useState(null)
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+
+  const setDescription = (value) => {
+    const tip = suggestCategory(value, { categories: categoryOptions, memory })
+    setSuggested(tip)
+    setForm((f) => ({
+      ...f,
+      description: value,
+      category: !categoryTouched && tip ? tip.category : f.category,
+    }))
+  }
 
   const handleSubmit = async () => {
     const amount = Number(form.amount)
@@ -286,15 +302,31 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           )}
           {field('Date', <input type="date" value={form.date} onChange={e => set('date', e.target.value)} />)}
           {field('Category', (
-            <select value={form.category} onChange={e => set('category', e.target.value)}>
-              {categoryOptions.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={form.category}
+                onChange={(e) => {
+                  setCategoryTouched(true)
+                  set('category', e.target.value)
+                }}
+              >
+                {categoryOptions.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+              <CategorySuggestion
+                suggestion={suggested}
+                current={form.category}
+                onUse={(cat) => {
+                  setCategoryTouched(true)
+                  set('category', cat)
+                }}
+              />
+            </>
           ))}
-          {field('Description', <input placeholder="e.g. Grocery run — Witu" value={form.description} onChange={e => set('description', e.target.value)} />)}
+          {field('Description', <input placeholder="e.g. Sugar, petrol, lunch at Java" value={form.description} onChange={e => setDescription(e.target.value)} />)}
           {field('Amount (UGX)', <input type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)} />)}
           {field('Payment method', (
             <select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>
@@ -573,7 +605,7 @@ export default function Expenses() {
   const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
-    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11
+    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11, ?q=coffee
     if (![...searchParams.keys()].length) return
     if (searchParams.get('scan') === '1') setShowScan(true)
     if (searchParams.get('sms') === '1') setShowSms(true)
@@ -582,6 +614,11 @@ export default function Expenses() {
     if (cat) {
       setCategoryFilter(cat)
       setSearch('')
+    }
+    const q = searchParams.get('q')
+    if (q) {
+      setSearch(q.slice(0, 80))
+      if (!cat) setCategoryFilter('')
     }
     const m = searchParams.get('month')
     if (m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)) setMonth(m)
@@ -657,7 +694,10 @@ export default function Expenses() {
 
   const addExpenseWithToast = async (fields) => {
     const result = await addExpense(fields)
-    if (!result.error) toast(`Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`)
+    if (!result.error) {
+      refreshCategoryMemory()
+      toast(`Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`)
+    }
     return result
   }
 
@@ -711,6 +751,7 @@ export default function Expenses() {
           onAddMany={addExpensesBulk}
           onClose={() => {
             setShowScan(false)
+            refreshCategoryMemory()
             void refetch()
           }}
         />

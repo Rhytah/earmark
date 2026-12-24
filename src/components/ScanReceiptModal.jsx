@@ -3,6 +3,7 @@ import { Camera, FileUp, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-rea
 import { scanReceipt, scanReceiptWithAi } from '../lib/receiptScan'
 import { attachReceiptToExpense, attachReceiptToExpenses, uploadExpenseReceipt } from '../lib/expenseReceipts'
 import { fmt } from '../lib/constants'
+import { suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import { Btn, Card } from './UI'
 
 const IMAGE_ACCEPT = 'image/*,image/jpeg,image/png,image/webp,image/heic'
@@ -46,8 +47,20 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
   }, [file])
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }))
+  const memory = useCategoryMemory()
+  const suggest = (name) => suggestCategory(name, { categories, memory })
   const setItem = (index, key, value) =>
-    setItems((list) => list.map((item, i) => (i === index ? { ...item, [key]: value } : item)))
+    setItems((list) =>
+      list.map((item, i) => {
+        if (i !== index) return item
+        if (key === 'category') return { ...item, category: value, categoryTouched: true }
+        if (key === 'description' && !item.categoryTouched) {
+          const tip = suggest(value)
+          return { ...item, description: value, category: tip?.category || item.category, suggested: tip?.reason || null }
+        }
+        return { ...item, [key]: value }
+      }),
+    )
   const removeItem = (index) => setItems((list) => list.filter((_, i) => i !== index))
   const addItem = () => {
     setItems((list) => [...list, { description: '', amount: '', category: form?.category || categories[0] || '' }])
@@ -90,7 +103,13 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         amount: result.amount,
         payment_method: result.payment_method,
       })
-      setItems(result.items || [])
+      // How you filed the same item before beats the scanner's keyword guess.
+      setItems(
+        (result.items || []).map((item) => {
+          const tip = suggest(item.description)
+          return tip?.reason === 'history' ? { ...item, category: tip.category, suggested: 'history' } : item
+        }),
+      )
       setByItem(Boolean(result.items?.length))
       setKeepRest(true)
       setScanNotes(result.notes || '')
@@ -337,6 +356,7 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
                       />
                       <select
                         className="receipt-item-category"
+                        title={item.suggested === 'history' ? 'Suggested from how you filed this before' : undefined}
                         value={item.category}
                         onChange={(e) => setItem(i, 'category', e.target.value)}
                         aria-label={`Item ${i + 1} category`}
