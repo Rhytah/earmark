@@ -12,15 +12,15 @@ export default function Trackers() {
     <div className="page">
       <header className="page-header">
         <div>
-          <h1 className="page-title">Trackers</h1>
+          <h1 className="page-title">Habits</h1>
           <p className="page-subtitle">
-            Log habits you care about — gym, reading, meditation, or anything else. Add or remove trackers in Settings.
+            Log habits you care about — gym, reading, meditation, or anything else.
           </p>
         </div>
         <div className="page-header-actions">
-          <Link to="/settings">
+          <Link to="/settings#trackers">
             <Btn variant="ghost" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Settings size={16} /> Manage trackers
+              <Settings size={16} /> Manage habits
             </Btn>
           </Link>
         </div>
@@ -28,13 +28,13 @@ export default function Trackers() {
 
       {trackers.length === 0 ? (
         <Card className="tracker-empty-card">
-          <SectionTitle>No trackers yet</SectionTitle>
+          <SectionTitle>No habits yet</SectionTitle>
           <p style={{ fontSize: 14, color: 'var(--muted)', marginBottom: 16, lineHeight: 1.5 }}>
-            You have not enabled any personal trackers. Add Gym, Reading, or create your own in Settings.
+            Pick a habit to track, like the gym or reading, or create your own.
           </p>
-          <Link to="/settings">
+          <Link to="/settings#trackers">
             <Btn style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={16} /> Add a tracker
+              <Plus size={16} /> Add a habit
             </Btn>
           </Link>
         </Card>

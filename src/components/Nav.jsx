@@ -3,15 +3,18 @@ import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
   Activity,
   CalendarClock,
+  ChevronDown,
+  Coins,
   Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   PieChart,
   Receipt,
-  Coins,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -23,25 +26,99 @@ import {
 } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
-import { enabledTrackers, getTrackerIcon } from '../lib/trackers'
 import { displayNameOf } from '../lib/userDisplay'
 import { useSpace } from '../context/useSpace'
 import SpaceSwitcher from './SpaceSwitcher'
 import { inGroup } from '../lib/navGroups'
 
-const coreLinks = [
-  { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/profile', icon: Sparkles, label: 'Profile' },
-  { to: '/budget', icon: Coins, label: 'Budget' },
-  { to: '/expenses', icon: Receipt, label: 'Expenses' },
-  { to: '/income', icon: Wallet, label: 'Income' },
-  { to: '/bills', icon: CalendarClock, label: 'Bills' },
-  { to: '/goals', icon: TrendingUp, label: 'Goals' },
-  { to: '/investments', icon: Landmark, label: 'Investments' },
-  { to: '/reports', icon: PieChart, label: 'Reports' },
+/**
+ * The same groups as the phone tab bar (see navGroups): Home, Money, Plan, then Insights.
+ * `inTabBar` sections are reachable from the phone tab bar, so the More drawer skips them.
+ */
+const SECTIONS = [
+  { id: 'home', inTabBar: true, links: [{ to: '/', icon: LayoutDashboard, label: 'Home' }] },
+  {
+    id: 'money',
+    title: 'Money',
+    inTabBar: true,
+    links: [
+      { to: '/budget', icon: Coins, label: 'Budget' },
+      { to: '/expenses', icon: Receipt, label: 'Expenses' },
+      { to: '/income', icon: Wallet, label: 'Income' },
+      { to: '/bills', icon: CalendarClock, label: 'Bills' },
+    ],
+  },
+  {
+    id: 'plan',
+    title: 'Plan',
+    inTabBar: true,
+    links: [
+      { to: '/goals', icon: TrendingUp, label: 'Goals' },
+      { to: '/investments', icon: Landmark, label: 'Investments' },
+      { to: '/trackers', icon: Activity, label: 'Habits' },
+    ],
+  },
+  {
+    id: 'insights',
+    title: 'Insights',
+    links: [
+      { to: '/reports', icon: PieChart, label: 'Reports' },
+      { to: '/profile', icon: Sparkles, label: 'Profile' },
+    ],
+  },
+]
+
+const ACCOUNT_LINKS = [
   { to: '/shared', icon: Users, label: 'Shared' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ]
+
+function NavItem({ item, onClick, small = false }) {
+  const Icon = item.icon
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to === '/'}
+      className={({ isActive }) => `nav-link${small ? ' nav-link--small' : ''}${isActive ? ' nav-link-active' : ''}`}
+      onClick={onClick}
+      title={item.label}
+    >
+      <Icon size={small ? 16 : 18} strokeWidth={2} />
+      <span className="nav-link-label">{item.label}</span>
+    </NavLink>
+  )
+}
+
+// Which sidebar sections are folded, and whether the sidebar is shrunk to icons. Remembered per device.
+const FOLDED_KEY = 'earmark:nav-folded'
+const RAIL_KEY = 'earmark:nav-rail'
+
+function readFolded() {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]')
+    return Array.isArray(v) ? v : []
+  } catch {
+    return []
+  }
+}
+
+function readRail() {
+  try {
+    return localStorage.getItem(RAIL_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function remember(key, value) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    /* private mode */
+  }
+}
+
+const isIn = (pathname, to) => (to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(`${to}/`))
 
 export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const { settings } = useAppSettings()
@@ -54,24 +131,32 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   // Title shown in the phone header once the page's own title scrolls under it.
   const [pinned, setPinned] = useState({ path: '', title: '' })
 
-  const links = useMemo(() => {
-    const trackers = enabledTrackers(settings.trackers)
-    const trackerLinks =
-      trackers.length === 1
-        ? [
-            {
-              to: `/trackers/${trackers[0].id}`,
-              icon: getTrackerIcon(trackers[0].icon),
-              label: trackers[0].label,
-            },
-          ]
-        : trackers.length > 1
-          ? [{ to: '/trackers', icon: Activity, label: 'Trackers' }]
-          : []
+  const [folded, setFolded] = useState(readFolded)
+  const [rail, setRail] = useState(readRail)
 
-    const adminLinks = isAdmin ? [{ to: '/admin', icon: ShieldCheck, label: 'Admin' }] : []
-    return [coreLinks[0], coreLinks[1], ...trackerLinks, ...coreLinks.slice(2), ...adminLinks]
-  }, [settings.trackers, isAdmin])
+  const toggleSection = (id) =>
+    setFolded((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+      remember(FOLDED_KEY, JSON.stringify(next))
+      return next
+    })
+
+  const toggleRail = () =>
+    setRail((on) => {
+      remember(RAIL_KEY, on ? '0' : '1')
+      return !on
+    })
+
+  // The page width follows the sidebar (see --nav-sidebar-width in index.css).
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-nav-rail', rail)
+    return () => document.documentElement.removeAttribute('data-nav-rail')
+  }, [rail])
+
+  const accountLinks = useMemo(
+    () => (isAdmin ? [...ACCOUNT_LINKS, { to: '/admin', icon: ShieldCheck, label: 'Admin' }] : ACCOUNT_LINKS),
+    [isAdmin],
+  )
 
   useEffect(() => {
     setMobileOpen(false)
@@ -128,7 +213,8 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const closeMobile = () => setMobileOpen(false)
   const openMobile = () => setMobileOpen(true)
 
-  const navBody = (
+  // The sidebar shows every section; the phone's More drawer only what the tab bar doesn't.
+  const navBody = (drawer) => (
     <>
       <div className="nav-brand">
         <span className="nav-brand-mark" aria-hidden>
@@ -137,46 +223,94 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         <span className="nav-brand-title">{settings.app_title}</span>
       </div>
       <SpaceSwitcher onSwitched={closeMobile} />
-      {links.map((item) => {
-        const LinkIcon = item.icon
+      {SECTIONS.filter((sec) => !(drawer && sec.inTabBar)).map((sec) => {
+        const headId = `nav-${sec.id}-${drawer ? 'd' : 's'}`
+        // Folding is a sidebar thing; the icon strip and the phone drawer always show every link.
+        const isFolded = !drawer && !rail && folded.includes(sec.id)
+        const holdsCurrent = sec.links.some((l) => isIn(location.pathname, l.to))
         return (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.to === '/'}
-            className={({ isActive }) => (isActive ? 'nav-link nav-link-active' : 'nav-link')}
-            onClick={closeMobile}
+          <div
+            key={sec.id}
+            className={`nav-section${isFolded ? ' is-folded' : ''}`}
+            role="group"
+            aria-labelledby={sec.title ? headId : undefined}
           >
-            <LinkIcon size={18} strokeWidth={2} />
-            {item.label}
-          </NavLink>
+            {sec.title &&
+              (drawer ? (
+                <div className="nav-section-title" id={headId}>
+                  {sec.title}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  id={headId}
+                  className={`nav-section-title nav-section-toggle${isFolded && holdsCurrent ? ' holds-current' : ''}`}
+                  aria-expanded={!isFolded}
+                  onClick={() => toggleSection(sec.id)}
+                >
+                  <span>{sec.title}</span>
+                  <ChevronDown size={14} className="nav-section-chevron" aria-hidden />
+                </button>
+              ))}
+            <div className="nav-section-links" hidden={isFolded}>
+              {sec.links.map((item) => (
+                <NavItem key={item.to} item={item} onClick={closeMobile} />
+              ))}
+            </div>
+          </div>
         )
       })}
       <div className="nav-sidebar-footer">
-        {displayName && (
-          <div className="nav-user-name" title={displayName}>
-            {displayName}
+        <div className="nav-section" role="group" aria-label="Account">
+          {accountLinks.map((item) => (
+            <NavItem key={item.to} item={item} onClick={closeMobile} small />
+          ))}
+        </div>
+        <div className="nav-account">
+          <div className="nav-account-who">
+            {displayName && (
+              <div className="nav-user-name" title={displayName}>
+                {displayName}
+              </div>
+            )}
+            {email && (
+              <div className="nav-user-email" title={email}>
+                {email}
+              </div>
+            )}
           </div>
+          <button
+            type="button"
+            className="nav-icon-btn"
+            onClick={onToggleTheme}
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button
+            type="button"
+            className="nav-icon-btn nav-icon-btn--out"
+            onClick={() => void signOut()}
+            aria-label="Sign out"
+            title="Sign out"
+          >
+            <LogOut size={16} />
+          </button>
+        </div>
+        {!drawer && (
+          <button
+            type="button"
+            className="nav-rail-toggle"
+            onClick={toggleRail}
+            aria-label={rail ? 'Expand the sidebar' : 'Collapse the sidebar'}
+            title={rail ? 'Expand the sidebar' : 'Collapse the sidebar'}
+            aria-pressed={rail}
+          >
+            {rail ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            <span className="nav-link-label">Collapse</span>
+          </button>
         )}
-        {email && (
-          <div className="nav-user-email" title={email}>
-            {email}
-          </div>
-        )}
-        <button
-          type="button"
-          className="nav-theme-toggle"
-          onClick={onToggleTheme}
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-        >
-          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-          <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-        </button>
-        <button type="button" className="nav-sign-out" onClick={() => void signOut()} aria-label="Sign out">
-          <LogOut size={16} />
-          <span>Sign out</span>
-        </button>
       </div>
     </>
   )
@@ -184,16 +318,6 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   return (
     <>
       <header className={`nav-mobile-header${pinnedTitle ? ' nav-mobile-header-scrolled' : ''}`}>
-        <button
-          type="button"
-          className="nav-mobile-menu-btn"
-          onClick={mobileOpen ? closeMobile : openMobile}
-          aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-nav-drawer"
-        >
-          {mobileOpen ? <X size={22} strokeWidth={2} /> : <Menu size={22} strokeWidth={2} />}
-        </button>
         <div className="nav-mobile-brand">
           <span className="nav-brand-mark" aria-hidden>
             💰
@@ -232,7 +356,7 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         aria-label="Mobile navigation"
         aria-hidden={!mobileOpen}
       >
-        {navBody}
+        {navBody(true)}
       </nav>
 
       {/* Phone: thumb-reach tab bar. Money and Plan each cover a few pages (see SectionTabs). */}
@@ -272,8 +396,8 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         </button>
       </nav>
 
-      <nav className="nav-sidebar" aria-label="Main navigation">
-        {navBody}
+      <nav className={`nav-sidebar${rail ? ' nav-sidebar--rail' : ''}`} aria-label="Main navigation">
+        {navBody(false)}
       </nav>
     </>
   )

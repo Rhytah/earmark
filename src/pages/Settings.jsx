@@ -23,7 +23,7 @@ import { useToast } from '../context/toastContext'
 const SETTINGS_TABS = [
   { id: 'income', label: 'Income & goals', icon: Wallet },
   { id: 'budget', label: 'Budget', icon: PieChart },
-  { id: 'trackers', label: 'Trackers & reminders', icon: Activity },
+  { id: 'trackers', label: 'Habits & reminders', icon: Activity },
   { id: 'sync', label: 'Sheet sync', icon: FileSpreadsheet },
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'account', label: 'Account', icon: UserCog },

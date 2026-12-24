@@ -543,13 +543,142 @@ body {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent) inset;
 }
 
+.nav-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-section + .nav-section { margin-top: var(--space-3); }
+.nav-section-title {
+  padding: 0 0.85rem var(--space-1);
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  opacity: 0.8;
+}
+.nav-link--small {
+  padding: 0.5rem 0.85rem;
+  font-size: var(--text-sm);
+}
+
+/* Fold a section by tapping its heading */
+.nav-section-links { display: flex; flex-direction: column; gap: 2px; }
+.nav-section-links[hidden] { display: none; }
+.nav-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  padding-top: 2px;
+  transition: color 0.15s var(--ease);
+}
+.nav-section-toggle:hover { color: var(--text); opacity: 1; }
+.nav-section-chevron { transition: transform 0.2s var(--ease); opacity: 0.7; }
+.nav-section-toggle[aria-expanded='false'] .nav-section-chevron { transform: rotate(-90deg); }
+/* A folded section that holds the page you're on stays marked */
+.nav-section-toggle.holds-current { color: var(--accent); opacity: 1; }
+.nav-section-toggle.holds-current span::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+.nav-section-links:not([hidden]) { animation: fade-in 0.2s var(--ease); }
+
+.nav-rail-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  padding: 0.45rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+.nav-rail-toggle:hover { color: var(--text); background: var(--surface2); }
+
+/* Sidebar shrunk to a strip of icons (desktop) */
+@media (min-width: 768px) {
+  html[data-nav-rail] { --nav-sidebar-width: 72px; }
+  .nav-sidebar,
+  .main-content { transition: width 0.2s var(--ease), margin-left 0.2s var(--ease); }
+  .nav-sidebar--rail { padding-inline: 0.6rem; overflow-x: hidden; }
+  .nav-sidebar--rail .nav-link-label,
+  .nav-sidebar--rail .nav-brand-title,
+  .nav-sidebar--rail .nav-section-title,
+  .nav-sidebar--rail .space-switcher,
+  .nav-sidebar--rail .nav-account-who {
+    display: none;
+  }
+  .nav-sidebar--rail .nav-brand { justify-content: center; padding-inline: 0; }
+  .nav-sidebar--rail .nav-link,
+  .nav-sidebar--rail .nav-rail-toggle { justify-content: center; padding-inline: 0; }
+  .nav-sidebar--rail .nav-section + .nav-section {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+  }
+  .nav-sidebar--rail .nav-account {
+    flex-direction: column;
+    padding: 4px;
+    background: none;
+  }
+}
+
 .nav-sidebar-footer {
   margin-top: auto;
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  padding-top: 0.75rem;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
 }
+.nav-sidebar-footer .nav-section {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+/* You, plus theme and sign out as small icon buttons */
+.nav-account {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+}
+.nav-account-who { flex: 1; min-width: 0; }
+.nav-account .nav-user-name,
+.nav-account .nav-user-email { padding: 0; }
+.nav-icon-btn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.nav-icon-btn:hover { background: var(--surface); color: var(--text); }
+.nav-icon-btn--out:hover { color: var(--red); }
 
 .nav-user-email {
   font-size: 0.7rem;
@@ -558,43 +687,6 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.nav-theme-toggle {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  width: 100%;
-  padding: 0.65rem 0.85rem;
-  border-radius: var(--radius-sm);
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.nav-theme-toggle:hover {
-  border-color: var(--border2);
-}
-
-.nav-sign-out {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  width: 100%;
-  padding: 0.65rem 0.85rem;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.nav-sign-out:hover {
-  color: var(--red);
-  border-color: rgba(255, 123, 123, 0.35);
 }
 
 /* Mobile header + drawer */
@@ -627,24 +719,6 @@ body {
     -webkit-backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--border);
     box-shadow: 0 4px 24px rgba(0, 0, 0, 0.12);
-  }
-
-  .nav-mobile-menu-btn {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 2.5rem;
-    height: 2.5rem;
-    border-radius: var(--radius-sm);
-    background: var(--surface2);
-    border: 1px solid var(--border);
-    color: var(--text);
-    flex-shrink: 0;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .nav-mobile-menu-btn:hover {
-    border-color: var(--border2);
   }
 
   .nav-mobile-brand {
@@ -4499,16 +4573,6 @@ select option { background: var(--surface-solid); }
     /* A fixed background repaints on every scroll frame on mobile WebViews. */
     background-attachment: scroll;
     overscroll-behavior-y: none;
-  }
-
-  /* Header: lighter menu button */
-  .nav-mobile-menu-btn {
-    background: transparent;
-    border-color: transparent;
-    margin-left: -0.35rem;
-  }
-  .nav-mobile-menu-btn:active {
-    background: var(--surface2);
   }
 
   /* Tab bar: pill behind the active icon, a little more room for thumbs. */
