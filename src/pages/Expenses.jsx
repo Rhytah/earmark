@@ -755,8 +755,6 @@ export default function Expenses() {
         </div>
       </header>
 
-      <ExpenseSheetSync />
-
       {showCsv && (
         <ImportPasteModal
           categories={categories}
@@ -892,6 +890,10 @@ export default function Expenses() {
           ))}
         </div>
       )}
+
+      <div style={{ marginTop: 24 }}>
+        <ExpenseSheetSync />
+      </div>
     </div>
   )
 }
