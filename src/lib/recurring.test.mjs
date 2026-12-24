@@ -45,3 +45,43 @@ test('monthly equivalent', () => {
   assert.equal(monthlyEquivalent({ amount: 30000, frequency: 'quarterly' }), 10000)
   assert.equal(monthlyEquivalent({ amount: 10000, frequency: 'monthly' }), 10000)
 })
+
+import { planBillReminders } from './recurringSchedule.js'
+
+const rent = { name: 'Rent', kind: 'expense', active: true, auto_log: false, frequency: 'monthly', anchor_date: '2026-12-28', period_index: 0, next_due: '2026-12-28', remind_days_before: 3 }
+
+test('reminders: a heads-up and a due-day nudge at 9am for each month in range', () => {
+  const plan = planBillReminders([rent], new Date(2026, 11, 20, 12), { horizonDays: 40 })
+  assert.deepEqual(plan.map((p) => [p.at.getMonth() + 1, p.at.getDate(), p.at.getHours()]), [
+    [12, 25, 9],
+    [12, 28, 9],
+    [1, 25, 9],
+    [1, 28, 9],
+  ])
+  assert.equal(plan[0].title, 'Rent is due in 3 days')
+  assert.equal(plan[1].title, 'Rent is due today')
+})
+
+test('reminders: skips times already past, auto-logged items, income and paused ones', () => {
+  const plan = planBillReminders(
+    [
+      rent,
+      { ...rent, name: 'DStv', auto_log: true },
+      { ...rent, name: 'Salary', kind: 'income' },
+      { ...rent, name: 'Gym', active: false },
+    ],
+    new Date(2026, 11, 26, 12),
+    { horizonDays: 10 },
+  )
+  assert.deepEqual(plan.map((p) => p.title), ['Rent is due today'])
+})
+
+test('reminders: bills at the same moment merge, overdue gets one next-morning nudge', () => {
+  const water = { ...rent, name: 'Water', remind_days_before: 0 }
+  const yaka = { ...rent, name: 'Yaka', next_due: '2026-12-10', anchor_date: '2026-12-10' }
+  const plan = planBillReminders([rent, water, yaka], new Date(2026, 11, 27, 12), { horizonDays: 5 })
+  assert.equal(plan[0].title, 'Yaka is overdue')
+  assert.equal(plan[0].at.getDate(), 28)
+  assert.equal(plan[1].title, 'Bills due today')
+  assert.match(plan[1].body, /Rent, Water/)
+})

@@ -20,17 +20,26 @@ export const canReadSmsInbox = nativePlatform === 'android'
 /** iPhone Shortcuts (and anything else) can hand a message over with earmark://sms?text=… */
 export const SMS_LINK_PREFIX = 'earmark://sms?text='
 
-export function smsTextFromUrl(url) {
+function smsLinkParam(url, name) {
   const s = String(url || '')
   if (!/^earmark:\/\/sms\b/i.test(s)) return null
-  const m = s.match(/[?&]text=([^&#]*)/)
+  const m = s.match(new RegExp(`[?&]${name}=([^&#]*)`))
   if (!m) return null
   try {
-    const text = decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()
-    return text || null
+    const value = decodeURIComponent(m[1].replace(/\+/g, ' ')).trim()
+    return value || null
   } catch {
     return null
   }
+}
+
+export function smsTextFromUrl(url) {
+  return smsLinkParam(url, 'text')
+}
+
+/** Optional sender in earmark://sms?text=…&from=… (iOS Shortcuts passes it). */
+export function smsSenderFromUrl(url) {
+  return smsLinkParam(url, 'from')
 }
 
 /**
@@ -54,7 +63,7 @@ export function listenForAppUrls(onUrl) {
   }
 }
 
-/** Calls onText for the launch link and every later earmark://sms link. Returns an unsubscribe. */
+/** Calls onText(text, sender) for the launch link and every later earmark://sms link. Returns an unsubscribe. */
 export function listenForSmsLinks(onText) {
   if (!isNativeApp) return () => {}
   let handle = null
@@ -62,12 +71,12 @@ export function listenForSmsLinks(onText) {
   App.getLaunchUrl()
     .then((res) => {
       const text = smsTextFromUrl(res?.url)
-      if (text && !stopped) onText(text)
+      if (text && !stopped) onText(text, smsSenderFromUrl(res?.url))
     })
     .catch(() => {})
   App.addListener('appUrlOpen', ({ url }) => {
     const text = smsTextFromUrl(url)
-    if (text) onText(text)
+    if (text) onText(text, smsSenderFromUrl(url))
   }).then((h) => {
     if (stopped) h.remove()
     else handle = h

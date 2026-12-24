@@ -37,3 +37,12 @@ test('settings are cleaned up', () => {
   })
   assert.deepEqual(normalizeSmsAutomation(null), { own_accounts: [], auto_senders: [] })
 })
+
+test('earmark://sms links carry the text and an optional sender', async () => {
+  const { smsTextFromUrl, smsSenderFromUrl } = await import('./native.js')
+  const url = 'earmark://sms?text=You%20have%20received%20UGX%2050%2C000&from=MTN%20MoMo'
+  assert.equal(smsTextFromUrl(url), 'You have received UGX 50,000')
+  assert.equal(smsSenderFromUrl(url), 'MTN MoMo')
+  assert.equal(smsSenderFromUrl('earmark://sms?text=hi'), null)
+  assert.equal(smsSenderFromUrl('https://x.test/?from=MTN'), null)
+})

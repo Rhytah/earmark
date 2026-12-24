@@ -149,9 +149,17 @@ export default function IncomingSmsPrompt() {
 
   // iPhone Shortcuts / any earmark://sms link, and in-page events.
   useEffect(() => {
-    const addText = (body, date) =>
-      enqueue([{ id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, body, date: date ?? Date.now(), origin: 'link' }])
-    const stopLinks = listenForSmsLinks((text) => addText(text))
+    const addText = (body, date, address) =>
+      enqueue([
+        {
+          id: `link-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          body,
+          date: date ?? Date.now(),
+          origin: 'link',
+          ...(address ? { address } : {}),
+        },
+      ])
+    const stopLinks = listenForSmsLinks((text, sender) => addText(text, undefined, sender))
     const onEvent = (e) => e.detail?.body && addText(e.detail.body, e.detail.date)
     window.addEventListener('earmark:sms-incoming', onEvent)
     return () => {

@@ -1,10 +1,59 @@
 import { useState } from 'react'
-import { ArrowLeftRight, X, Zap } from 'lucide-react'
+import { ArrowLeftRight, Copy, Smartphone, X, Zap } from 'lucide-react'
 import { usePersonalSettings } from '../context/usePersonalSettings'
 import { useToast } from '../context/toastContext'
-import { canReadSmsInbox } from '../lib/native'
+import { canReadSmsInbox, nativePlatform } from '../lib/native'
 import { AUTO_SENDER_CHOICES, normalizeSmsAutomation } from '../lib/smsAutomation'
 import { Btn } from './UI'
+
+const isIos = nativePlatform === 'ios'
+
+/** What the Shortcuts automation opens; the two parts in brackets are Shortcuts variables. */
+const SHORTCUT_URL = 'earmark://sms?text=[URL Encoded Text]&from=[URL Encoded Text 2]'
+
+/**
+ * iPhones don't let apps read messages. A Shortcuts automation can hand each new money
+ * message to Earmark through an earmark://sms link instead.
+ */
+function IosShortcutGuide() {
+  const toast = useToast()
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText('earmark://sms?text=')
+      toast('Copied the start of the link')
+    } catch {
+      toast({ tone: 'error', message: 'Copy failed. Type it in by hand.' })
+    }
+  }
+  return (
+    <div className="sms-rules-block">
+      <div className="sms-rules-title">
+        <Smartphone size={15} /> Catch new messages on iPhone
+      </div>
+      <p className="shared-muted shared-help">
+        iPhones don&apos;t let apps read your texts, but the Shortcuts app can pass each new MoMo or bank message to
+        Earmark. Set it up once (iOS 17 or later):
+      </p>
+      <ol className="sms-shortcut-steps">
+        <li>Open <strong>Shortcuts</strong> › <strong>Automation</strong> › <strong>+</strong> › <strong>Message</strong>.</li>
+        <li>Set <strong>Message Contains</strong> to <code>UGX</code>, choose <strong>Run Immediately</strong>, then <strong>Next</strong> › <strong>New Blank Automation</strong>.</li>
+        <li>Add <strong>URL Encode</strong> and set its input to <strong>Shortcut Input</strong> › <strong>Content</strong>.</li>
+        <li>Add a second <strong>URL Encode</strong> with <strong>Shortcut Input</strong> › <strong>Sender</strong>.</li>
+        <li>
+          Add <strong>Open URLs</strong> and enter the link below, putting the two results where the brackets are:
+          <code className="sms-shortcut-url">{SHORTCUT_URL}</code>
+          <button type="button" className="inline-link sms-shortcut-copy" onClick={() => void copy()}>
+            <Copy size={12} /> Copy start of link
+          </button>
+        </li>
+      </ol>
+      <p className="shared-muted shared-help">
+        Earmark opens each time a message arrives and asks you to confirm, or adds it straight away for the senders ticked
+        below.
+      </p>
+    </div>
+  )
+}
 
 /** Own accounts (transfers aren't spending) and trusted senders (add without asking). */
 export default function SmsAutomationSettings() {
@@ -76,7 +125,9 @@ export default function SmsAutomationSettings() {
         </div>
       </div>
 
-      {canReadSmsInbox && (
+      {isIos && <IosShortcutGuide />}
+
+      {(canReadSmsInbox || isIos) && (
         <div className="sms-rules-block">
           <div className="sms-rules-title">
             <Zap size={15} /> Add without asking

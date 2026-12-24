@@ -17,6 +17,7 @@ import {
   saveRecurring,
 } from '../lib/recurring'
 import BillRow from '../components/BillRow'
+import BillRemindersPrompt from '../components/BillRemindersPrompt'
 import SpaceSelect from '../components/SpaceSelect'
 import { Btn, Card, EmptyState, SectionTitle, Spinner } from '../components/UI'
 
@@ -266,6 +267,9 @@ export default function Bills() {
       </header>
 
       {error && <div className="shared-error">{error}</div>}
+
+      {/* Reminders cover your own bills, not a shared space's. */}
+      {!activeSpaceId && items?.length > 0 && <BillRemindersPrompt />}
 
       {editing && (
         <BillForm
