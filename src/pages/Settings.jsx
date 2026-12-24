@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog } from 'lucide-react'
+import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog, Palette } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
 import { DEFAULT_APP_SETTINGS, fmt } from '../lib/constants'
 import { syncExpensesFromSheet } from '../lib/googleSheetSync'
 import {
@@ -14,6 +14,9 @@ import {
 import { Btn, Card, SectionTitle, Spinner } from '../components/UI'
 import DeleteAccountCard from '../components/DeleteAccountCard'
 import SheetTemplateGallery from '../components/SheetTemplateGallery'
+import SmsAutomationSettings from '../components/SmsAutomationSettings'
+import CurrencySettings from '../components/CurrencySettings'
+import ThemePicker from '../components/ThemePicker'
 import { useToast } from '../context/toastContext'
 
 const SETTINGS_TABS = [
@@ -21,6 +24,7 @@ const SETTINGS_TABS = [
   { id: 'budget', label: 'Budget', icon: PieChart },
   { id: 'trackers', label: 'Trackers & reminders', icon: Activity },
   { id: 'sync', label: 'Sheet sync', icon: FileSpreadsheet },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'account', label: 'Account', icon: UserCog },
 ]
 const TAB_IDS = SETTINGS_TABS.map((t) => t.id)
@@ -46,7 +50,7 @@ const SHEET_INTERVALS = [
 ]
 
 export default function Settings() {
-  const { settings, loading, saveSettings, reload } = useAppSettings()
+  const { settings, loading, saveSettings, reload } = usePersonalSettings()
   const [draft, setDraft] = useState(() => cloneSettings(settings))
   const [saving, setSaving] = useState(false)
   const toast = useToast()
@@ -556,6 +560,10 @@ export default function Settings() {
           </div>
         </Card>
         <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Currencies</SectionTitle>
+          <CurrencySettings />
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Budget category names</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12 }}>
             Which of your budget lines are your savings pots? Goals uses these to show how your contributions are
@@ -797,6 +805,10 @@ export default function Settings() {
       {tab === 'sync' && (
         <>
         <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Money messages (SMS)</SectionTitle>
+          <SmsAutomationSettings />
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Google Sheets sync</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
             Already keep your spending in Google Sheets? Connect it and Earmark keeps up as you edit. The sheet needs
@@ -893,6 +905,8 @@ export default function Settings() {
           </Btn>
         </div>
       </div>
+
+      {tab === 'appearance' && <ThemePicker />}
 
       {tab === 'account' && <DeleteAccountCard />}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/useAuth'
 import { authNetworkHint } from '../lib/supabase'
@@ -15,7 +15,11 @@ export default function Login({ embedded = false, initialMode = 'signin' }) {
   const [message, setMessage] = useState('')
   const [messageOk, setMessageOk] = useState(false)
 
-  useEffect(() => {
+  // Arriving from a password-reset email: switch to "set a new password" with a clean form.
+  // Adjusted while rendering (not in an effect) so the old form never flashes.
+  const [seenRecovery, setSeenRecovery] = useState(passwordRecovery)
+  if (passwordRecovery !== seenRecovery) {
+    setSeenRecovery(passwordRecovery)
     if (passwordRecovery) {
       setMode('update')
       setMessage('')
@@ -23,7 +27,7 @@ export default function Login({ embedded = false, initialMode = 'signin' }) {
       setPassword('')
       setConfirmPassword('')
     }
-  }, [passwordRecovery])
+  }
 
   const switchMode = (next) => {
     setMode(next)

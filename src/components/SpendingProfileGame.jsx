@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/useAuth'
 import { displayNameOf } from '../lib/userDisplay'
-import { ChevronRight } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Card } from './UI'
 
 function ProgressRing({ value, label }) {
@@ -54,16 +55,59 @@ const ARCHETYPE_BUDDY = {
   balanced: '🌿',
 }
 
+const TEASER_OPEN_KEY = 'earmark:dashboard-profile-open'
+
+function readOpen() {
+  try {
+    return localStorage.getItem(TEASER_OPEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 export default function SpendingProfileGame({ profile, game, compact = false, fullPage = false }) {
   const { user } = useAuth()
+  // Dashboard teaser: closed by default (the spending card covers the insights), remembered on this device.
+  const [open, setOpen] = useState(readOpen)
+  const toggle = () => {
+    setOpen((was) => {
+      try {
+        localStorage.setItem(TEASER_OPEN_KEY, was ? '0' : '1')
+      } catch {
+        // private mode: just don't remember
+      }
+      return !was
+    })
+  }
   // The user's own name (Profile → edit name), falling back to the start of their email.
   const displayName = displayNameOf(user) || String(user?.email || '').split('@')[0] || 'You'
 
   if (!game) return null
 
   if (compact) {
+    const headline = game.hasData
+      ? `Lv ${game.level} · ${game.archetypeLabel || game.levelTitle || 'Your spending profile'}`
+      : 'Unlock your profile'
     return (
-      <Card className="profile-teaser">
+      <Card className={`profile-teaser${open ? '' : ' profile-teaser--closed'}`}>
+        <button
+          type="button"
+          className="profile-teaser-toggle"
+          onClick={toggle}
+          aria-expanded={open}
+          aria-controls="dashboard-profile-teaser"
+        >
+          <span className="profile-teaser-toggle-avatar" aria-hidden>
+            {game.hasData ? game.avatar : '🐣'}
+          </span>
+          <span className="profile-teaser-toggle-text">
+            <span className="profile-teaser-toggle-kicker">Spending profile</span>
+            <span className="profile-teaser-toggle-title">{headline}</span>
+          </span>
+          <ChevronDown size={18} className="profile-teaser-toggle-chevron" aria-hidden />
+        </button>
+        {open && (
+        <div id="dashboard-profile-teaser" className="profile-teaser-content">
         <div className="profile-teaser-main">
           <span className="profile-teaser-avatar" aria-hidden>
             {game.hasData ? game.avatar : '🐣'}
@@ -92,6 +136,8 @@ export default function SpendingProfileGame({ profile, game, compact = false, fu
         <Link to="/profile" className="profile-teaser-link">
           Open profile <ChevronRight size={16} />
         </Link>
+        </div>
+        )}
       </Card>
     )
   }

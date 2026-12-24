@@ -3,11 +3,14 @@ import { X, ClipboardPaste, MessageSquareText } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
+import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages, parseSmsMessages } from '../lib/smsTransactions'
-import { buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
+import { useCategoryMemory } from '../lib/categorySuggest'
+import { INVESTMENT_KINDS, buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { canReadSmsInbox, isNativeApp } from '../lib/native'
 import AutoImportSettings from './AutoImportSettings'
+import SmsAutomationSettings from './SmsAutomationSettings'
 import SmsSenderPicker from './SmsSenderPicker'
 import { Card, Btn } from './UI'
 
@@ -15,10 +18,12 @@ import { Card, Btn } from './UI'
 const isAndroidWeb = !isNativeApp && typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
 const isInstalledWeb = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(display-mode: standalone)').matches)
 
-const KIND_LABEL = { expense: 'Expense', income: 'Income', skip: "Don't import" }
+const KIND_LABEL = { expense: 'Expense', income: 'Income', investment: 'Investment', skip: "Don't import" }
 
 export default function SmsImportModal({ onClose, onImported }) {
   const { settings } = useAppSettings()
+  const { activeSpaceId } = useSpace()
+  const ownAccounts = settings.sms_automation?.own_accounts ?? []
   const toast = useToast()
   const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
   const paymentMethods = useMemo(
@@ -26,6 +31,7 @@ export default function SmsImportModal({ onClose, onImported }) {
     [settings.payment_methods],
   )
   const incomeSources = useMemo(() => incomeSourceOptions(settings), [settings])
+  const memory = useCategoryMemory()
 
   const [text, setText] = useState('')
   const [rows, setRows] = useState([])
@@ -36,8 +42,8 @@ export default function SmsImportModal({ onClose, onImported }) {
   const canReadClipboard = typeof navigator !== 'undefined' && Boolean(navigator.clipboard?.readText)
 
   const showPhoneMessages = (messages, { days }) => {
-    const opts = { categories, paymentMethods, incomeSources }
-    const txs = parseInboxMessages(messages).filter((tx) => tx.kind !== 'skip')
+    const opts = { categories, paymentMethods, incomeSources, memory, investmentsCategory: settings.investments_category }
+    const txs = parseInboxMessages(messages, { ownAccounts }).filter((tx) => tx.kind !== 'skip')
     setText('')
     setRows(txs.map((tx, i) => initialRow(tx, i, opts)))
     if (!txs.length) setErrMsg(`No transactions found from those senders in the last ${days} days.`)
@@ -45,8 +51,8 @@ export default function SmsImportModal({ onClose, onImported }) {
 
   const applyText = (next) => {
     setText(next)
-    const opts = { categories, paymentMethods, incomeSources }
-    setRows(next.trim() ? parseSmsMessages(next).map((tx, i) => initialRow(tx, i, opts)) : [])
+    const opts = { categories, paymentMethods, incomeSources, memory, investmentsCategory: settings.investments_category }
+    setRows(next.trim() ? parseSmsMessages(next, { ownAccounts }).map((tx, i) => initialRow(tx, i, opts)) : [])
   }
 
   useEffect(() => {
@@ -79,6 +85,8 @@ export default function SmsImportModal({ onClose, onImported }) {
   const chosen = rows.filter((r) => r.include && r.kind !== 'skip' && amountFor(r) > 0 && r.date)
   const expenseRows = chosen.filter((r) => r.kind === 'expense')
   const incomeRows = chosen.filter((r) => r.kind === 'income')
+  const investmentRows = chosen.filter((r) => r.kind === 'investment')
+  const invested = investmentRows.reduce((s, r) => s + amountFor(r), 0)
   const spent = expenseRows.reduce((s, r) => s + amountFor(r), 0)
   const received = incomeRows.reduce((s, r) => s + amountFor(r), 0)
 
@@ -95,11 +103,12 @@ export default function SmsImportModal({ onClose, onImported }) {
     if (!chosen.length) return
     setBusy(true)
     setErrMsg('')
-    const res = await saveDrafts(chosen, { includeFees, fallbackCategory: categories[0] })
+    const res = await saveDrafts(chosen, { includeFees, fallbackCategory: categories[0], sharedProfileId: activeSpaceId })
     setBusy(false)
     const bits = []
     if (res.expenses) bits.push(`${res.expenses} expense${res.expenses === 1 ? '' : 's'}`)
     if (res.income) bits.push(`${res.income} income entr${res.income === 1 ? 'y' : 'ies'}`)
+    if (res.investments) bits.push(`${res.investments} investment${res.investments === 1 ? '' : 's'}`)
     if (res.error) {
       setErrMsg(`Some rows didn't save${bits.length ? ` (${bits.join(' and ')} did)` : ''}: ${res.error.message}`)
       return
@@ -162,6 +171,13 @@ export default function SmsImportModal({ onClose, onImported }) {
         </div>
 
         <AutoImportSettings />
+
+        <details className="sms-paste-fallback" style={{ marginBottom: 12 }}>
+          <summary>Your accounts &amp; automatic adding</summary>
+          <div style={{ marginTop: 10 }}>
+            <SmsAutomationSettings />
+          </div>
+        </details>
 
         {canReadSmsInbox && <SmsSenderPicker onMessages={showPhoneMessages} onError={setErrMsg} />}
 
@@ -229,13 +245,19 @@ export default function SmsImportModal({ onClose, onImported }) {
                           marginLeft: 'auto',
                           fontWeight: 700,
                           fontSize: 14,
-                          color: r.kind === 'income' ? 'var(--green)' : r.kind === 'expense' ? 'var(--text)' : 'var(--muted)',
+                          color: r.kind === 'income' ? 'var(--green)' : r.kind === 'expense' ? 'var(--text)' : r.kind === 'investment' ? 'var(--accent)' : 'var(--muted)',
                         }}
                       >
                         {amountFor(r) > 0 && `${r.kind === 'income' ? '+' : r.kind === 'expense' ? '−' : ''}UGX ${fmt(amountFor(r))}`}
                       </span>
                     </div>
 
+                    {r.kind === 'investment' && r.investment?.suggested && (
+                      <div className="route-note">
+                        Looks like an investment in {r.investment.asset}, so it goes to Investments, not spending. Change the
+                        type if that&apos;s wrong.
+                      </div>
+                    )}
                     {r.kind === 'skip' && r.tx.skipReason && (
                       <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 6 }}>{r.tx.skipReason}</div>
                     )}
@@ -264,7 +286,23 @@ export default function SmsImportModal({ onClose, onImported }) {
                           aria-label="Amount"
                           placeholder="Amount"
                         />
-                        {r.kind === 'expense' ? (
+                        {r.kind === 'investment' ? (
+                          <>
+                            <input
+                              value={r.investment?.asset ?? ''}
+                              onChange={(e) => update(r.id, { investment: { ...r.investment, asset: e.target.value } })}
+                              aria-label="Investment"
+                              placeholder="Which investment"
+                            />
+                            <select
+                              value={r.investment?.tx_type ?? 'deposit'}
+                              onChange={(e) => update(r.id, { investment: { ...r.investment, tx_type: e.target.value } })}
+                              aria-label="What happened"
+                            >
+                              {INVESTMENT_KINDS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                            </select>
+                          </>
+                        ) : r.kind === 'expense' ? (
                           <select value={r.category} onChange={(e) => update(r.id, { category: e.target.value })} aria-label="Category">
                             {categories.map((c) => <option key={c} value={c}>{c}</option>)}
                           </select>
@@ -273,9 +311,11 @@ export default function SmsImportModal({ onClose, onImported }) {
                             {incomeSources.map((s) => <option key={s} value={s}>{s}</option>)}
                           </select>
                         )}
-                        <select value={r.payment_method} onChange={(e) => update(r.id, { payment_method: e.target.value })} aria-label="Payment method">
-                          {[...new Set([...paymentMethods, r.payment_method])].map((m) => <option key={m} value={m}>{m}</option>)}
-                        </select>
+                        {r.kind !== 'investment' && (
+                          <select value={r.payment_method} onChange={(e) => update(r.id, { payment_method: e.target.value })} aria-label="Payment method">
+                            {[...new Set([...paymentMethods, r.payment_method])].map((m) => <option key={m} value={m}>{m}</option>)}
+                          </select>
+                        )}
                         <input
                           className="sms-import-desc"
                           value={r.description}
@@ -313,6 +353,8 @@ export default function SmsImportModal({ onClose, onImported }) {
               {expenseRows.length > 0 && <>−UGX {fmt(spent)} spent</>}
               {expenseRows.length > 0 && incomeRows.length > 0 && ' · '}
               {incomeRows.length > 0 && <span style={{ color: 'var(--green)' }}>+UGX {fmt(received)} in</span>}
+              {investmentRows.length > 0 && (expenseRows.length > 0 || incomeRows.length > 0) && ' · '}
+              {investmentRows.length > 0 && <span style={{ color: 'var(--accent)' }}>UGX {fmt(invested)} to investments</span>}
             </span>
           )}
         </div>

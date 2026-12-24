@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
   Activity,
+  CalendarClock,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -15,6 +16,7 @@ import {
   Sparkles,
   Sun,
   TrendingUp,
+  Users,
   Wallet,
   X,
 } from 'lucide-react'
@@ -22,21 +24,27 @@ import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { enabledTrackers, getTrackerIcon } from '../lib/trackers'
 import { displayNameOf } from '../lib/userDisplay'
+import { useSpace } from '../context/useSpace'
+import SpaceSwitcher from './SpaceSwitcher'
+import { inGroup } from '../lib/navGroups'
 
 const coreLinks = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/profile', icon: Sparkles, label: 'Profile' },
   { to: '/expenses', icon: Receipt, label: 'Expenses' },
   { to: '/income', icon: Wallet, label: 'Income' },
+  { to: '/bills', icon: CalendarClock, label: 'Bills' },
   { to: '/goals', icon: TrendingUp, label: 'Goals' },
   { to: '/investments', icon: Landmark, label: 'Investments' },
   { to: '/reports', icon: PieChart, label: 'Reports' },
+  { to: '/shared', icon: Users, label: 'Shared' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ]
 
 export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const { settings } = useAppSettings()
   const { user, signOut } = useAuth()
+  const { activeSpace, setActiveSpaceId } = useSpace()
   const email = user?.email ?? ''
   const displayName = displayNameOf(user)
   const location = useLocation()
@@ -126,6 +134,7 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         </span>
         <span className="nav-brand-title">{settings.app_title}</span>
       </div>
+      <SpaceSwitcher onSwitched={closeMobile} />
       {links.map((item) => {
         const LinkIcon = item.icon
         return (
@@ -192,6 +201,19 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         <div className="nav-mobile-title" aria-hidden>
           {pinnedTitle}
         </div>
+        {activeSpace && (
+          <button
+            type="button"
+            className="space-chip"
+            onClick={() => setActiveSpaceId(null)}
+            title="Viewing a shared profile. Tap to go back to personal."
+            aria-label={`Viewing ${activeSpace.name}. Switch back to personal.`}
+          >
+            <Users size={13} />
+            <span>{activeSpace.name}</span>
+            <X size={12} />
+          </button>
+        )}
       </header>
 
       <button
@@ -211,27 +233,41 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         {navBody}
       </nav>
 
-      {/* Phone: thumb-reach tab bar with a central add button */}
+      {/* Phone: thumb-reach tab bar. Money and Plan each cover a few pages (see SectionTabs). */}
       <nav className="nav-tabbar" aria-label="Quick navigation">
         <NavLink to="/" end className="nav-tab">
           <LayoutDashboard size={20} />
           <span>Home</span>
         </NavLink>
-        <NavLink to="/expenses" className="nav-tab">
+        <Link
+          to="/expenses"
+          className={`nav-tab${inGroup(location.pathname, 'money') ? ' active' : ''}`}
+          aria-current={inGroup(location.pathname, 'money') ? 'page' : undefined}
+        >
           <Receipt size={20} />
-          <span>Expenses</span>
-        </NavLink>
+          <span>Money</span>
+        </Link>
         <Link to="/expenses?add=1" className="nav-tab-add" aria-label="Add expense">
           <Plus size={26} strokeWidth={2.5} />
         </Link>
-        <NavLink to="/income" className="nav-tab">
-          <Wallet size={20} />
-          <span>Income</span>
-        </NavLink>
-        <NavLink to="/profile" className="nav-tab">
-          <Sparkles size={20} />
-          <span>Profile</span>
-        </NavLink>
+        <Link
+          to="/goals"
+          className={`nav-tab${inGroup(location.pathname, 'plan') ? ' active' : ''}`}
+          aria-current={inGroup(location.pathname, 'plan') ? 'page' : undefined}
+        >
+          <TrendingUp size={20} />
+          <span>Plan</span>
+        </Link>
+        <button
+          type="button"
+          className={`nav-tab${mobileOpen || inGroup(location.pathname, 'more') ? ' active' : ''}`}
+          onClick={mobileOpen ? closeMobile : openMobile}
+          aria-expanded={mobileOpen}
+          aria-controls="mobile-nav-drawer"
+        >
+          <Menu size={20} />
+          <span>More</span>
+        </button>
       </nav>
 
       <nav className="nav-sidebar" aria-label="Main navigation">

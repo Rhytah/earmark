@@ -1,5 +1,5 @@
 import { budgetLineAmount } from './constants'
-import { identifyInvestmentProvider, latestClosingBalance, txDisplayAmount } from './investmentsView'
+import { identifyInvestmentProvider, investmentDelta, portfolioView } from './investmentsView'
 
 function sumCategory(expenses, category) {
   return (expenses || [])
@@ -45,7 +45,7 @@ function latestBalanceByAsset(transactions) {
     if (!map[asset]) {
       map[asset] = { balance: 0, date: t.date, fromStatement: false }
     }
-    map[asset].balance += txDisplayAmount(t)
+    map[asset].balance += investmentDelta(t)
     if (String(t.date) >= String(map[asset].date)) map[asset].date = t.date
   }
   return map
@@ -199,7 +199,8 @@ export function buildGoalsView({
   const totalTarget = emergencyTarget + totalInvestmentTarget
   const totalPct = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0
 
-  const statementBalance = latestClosingBalance(allInvestmentTransactions.length ? allInvestmentTransactions : monthInvestments)
+  // Same total as "Worth now" on the Investments page.
+  const portfolio = portfolioView(allInvestmentTransactions.length ? allInvestmentTransactions : monthInvestments)
 
   const recentInvestmentActivity = [...(allInvestmentTransactions || [])]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
@@ -247,7 +248,8 @@ export function buildGoalsView({
       contributedThisMonth: investmentsContributed,
       fromExpenses: investmentsFromExpenses,
       fromStatements: investmentsFromStatements,
-      statementBalance,
+      worthNow: portfolio.total.value,
+      worthFromStatements: portfolio.total.allFromStatements,
       monthlyBudget: investmentsBudget,
       goals: investmentGoals,
       hasLoggedActivity: derived.hasLoggedActivity,

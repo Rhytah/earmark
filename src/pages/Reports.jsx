@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis } from 'recharts'
+import { Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis } from 'recharts'
 import { useAppSettings } from '../context/useAppSettings'
 import { useExpensesRange, useIncomeRange, useInvestmentsRange, useSavingsSnapshot } from '../lib/hooks'
 import { fmt, getCurrentMonth } from '../lib/constants'
-import { addMonths, buildReportsData, monthLabel } from '../lib/reportsBuilder'
+import { buildReportsData, monthLabel } from '../lib/reportsBuilder'
 import EarningsForecastGuide from '../components/EarningsForecastGuide'
+import MonthReviewCard from '../components/MonthReviewCard'
+import CategoryDonut from '../components/CategoryDonut'
 import { Card, MetricCard, SectionTitle, Spinner, MonthPicker } from '../components/UI'
 
 const PROJECT_MONTHS = 3
@@ -14,7 +16,12 @@ const PROJECT_MONTHS = 3
 export default function Reports() {
   const { settings } = useAppSettings()
   const { budget, investments_category, emergency_category } = settings
-  const [month, setMonth] = useState(getCurrentMonth())
+  // /reports?review=2026-11 (from the Dashboard's month-in-review) opens on that month.
+  const [searchParams] = useSearchParams()
+  const [month, setMonth] = useState(() => {
+    const m = searchParams.get('review')
+    return m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : getCurrentMonth()
+  })
   const [monthsBack, setMonthsBack] = useState(12)
   const [rangeMode, setRangeMode] = useState('rolling')
   const [customStart, setCustomStart] = useState(`${new Date().getFullYear()}-01-01`)
@@ -78,15 +85,6 @@ export default function Reports() {
     ],
   )
 
-  const pieData = report.focusByCategory.slice(0, 6).map((c, i) => ({
-    name: c.category,
-    value: c.total,
-    color:
-      c.color ||
-      budget.find((b) => b.category === c.category)?.color ||
-      ['#7ba3ff', '#3dbe7a', '#ff8c5a', '#a78bfa', '#38bdf8', '#f472b6'][i % 6],
-  }))
-
   const incomeSub =
     report.focusIncomeSource === 'logged'
       ? 'Logged on Income tab'
@@ -132,6 +130,8 @@ export default function Reports() {
           )}
         </div>
       </header>
+
+      <MonthReviewCard month={focusMonth} />
 
       <Card style={{ marginBottom: '1rem' }}>
         <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
@@ -220,31 +220,10 @@ export default function Reports() {
 
           <Card style={{ marginBottom: '1.5rem' }}>
             <SectionTitle>Where your money went — {monthLabel(focusMonth)}</SectionTitle>
-            {pieData.length === 0 ? (
+            {report.focusByCategory.length === 0 ? (
               <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0 }}>No expenses logged this month.</p>
             ) : (
-              <>
-                <div className="chart-wrap chart-wrap--line">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={45} outerRadius={80} paddingAngle={2}>
-                        {pieData.map((entry) => (
-                          <Cell key={entry.name} fill={entry.color} />
-                        ))}
-                      </Pie>
-                      <Tooltip formatter={(v) => `UGX ${fmt(v)}`} />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
-                  {report.focusByCategory.slice(0, 8).map((c) => (
-                    <div key={c.category} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                      <span style={{ color: c.color || 'var(--muted)' }}>{c.category}</span>
-                      <strong>UGX {fmt(c.total)}</strong>
-                    </div>
-                  ))}
-                </div>
-              </>
+              <CategoryDonut categories={report.focusByCategory} month={focusMonth} budget={budget} />
             )}
           </Card>
 

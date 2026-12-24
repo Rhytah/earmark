@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
 import { syncExpensesFromSheet } from './googleSheetSync'
 
 /** Polls the linked Google Sheet and syncs expenses while enabled. */
 export function useGoogleSheetSync() {
-  const { settings, reload } = useAppSettings()
+  const { settings, reload } = usePersonalSettings()
   const busy = useRef(false)
 
   const runSync = useCallback(async () => {

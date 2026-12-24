@@ -2,6 +2,8 @@ import { DEFAULT_APP_SETTINGS } from './constants'
 import { normalizeExtraIncome } from './income'
 import { gymLegacyFromTrackers, normalizeTrackers } from './trackers'
 import { normalizeTrackingReminders } from './trackingReminders'
+import { normalizeSmsAutomation } from './smsAutomation'
+import { normalizeCurrencies } from './currency'
 
 export function normalizeGamification(raw) {
   if (!raw || typeof raw !== 'object') {
@@ -66,6 +68,8 @@ export function rowToSettings(row) {
     sheet_sync_last_count: Number(row.sheet_sync_last_count) || 0,
     gamification: normalizeGamification(row.gamification),
     tracking_reminders: normalizeTrackingReminders(row.tracking_reminders),
+    sms_automation: normalizeSmsAutomation(row.sms_automation),
+    currencies: normalizeCurrencies(row.currencies),
   }
 }
 
@@ -95,6 +99,8 @@ export function settingsToRow(s, userId) {
     sheet_sync_last_count: Number(s.sheet_sync_last_count) || 0,
     gamification: normalizeGamification(s.gamification),
     tracking_reminders: normalizeTrackingReminders(s.tracking_reminders),
+    sms_automation: normalizeSmsAutomation(s.sms_automation),
+    currencies: normalizeCurrencies(s.currencies),
   }
 }
 
@@ -115,5 +121,7 @@ export function mergeDefaults(partial) {
     tracking_reminders: normalizeTrackingReminders(
       partial.tracking_reminders ?? DEFAULT_APP_SETTINGS.tracking_reminders,
     ),
+    sms_automation: normalizeSmsAutomation(partial.sms_automation),
+    currencies: normalizeCurrencies(partial.currencies),
   }
 }

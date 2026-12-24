@@ -193,7 +193,7 @@ export function buildEarningsAllocationReport({
   }
 }
 
-function buildForecastGuide({ income, incomeSource, buckets, categoryRows, unmappedRows, remaining }) {
+function buildForecastGuide({ incomeSource, buckets, categoryRows, unmappedRows, remaining }) {
   const allRows = [...categoryRows, ...unmappedRows]
 
   return buckets.map((bucket) => {

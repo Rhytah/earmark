@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
 import { useAuth } from '../context/useAuth'
 import { needsOnboarding } from '../lib/onboarding'
 import OnboardingWizard from './OnboardingWizard'
@@ -16,7 +16,7 @@ import OnboardingWizard from './OnboardingWizard'
  */
 export default function OnboardingGate() {
   const { user } = useAuth()
-  const { settings, loading, error } = useAppSettings()
+  const { settings, loading, error } = usePersonalSettings()
   const [open, setOpen] = useState(false)
   const [closed, setClosed] = useState(false)
 

@@ -7,16 +7,21 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --import ./scripts/test-resolve.mjs --test \"src/**/*.test.mjs\"",
     "preview": "vite preview",
     "app:sync": "vite build && cap sync",
     "app:android": "vite build && cap sync android && cap open android",
-    "app:ios": "vite build && cap sync ios && open -a Xcode ios/App/App.xcodeproj"
+    "app:ios": "vite build && cap sync ios && open -a Xcode ios/App/App.xcodeproj",
+    "dev:phone": "vite --host --port 5173 --strictPort",
+    "phone:ios": "cap run ios --live-reload --host $(ipconfig getifaddr en0) --port 5173",
+    "phone:android": "cap run android --live-reload --host $(ipconfig getifaddr en0) --port 5173"
   },
   "dependencies": {
     "@capacitor/android": "8.6.2",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.2",
     "@capacitor/ios": "8.6.2",
+    "@capacitor/local-notifications": "8.3.2",
     "@capacitor/splash-screen": "8.0.2",
     "@supabase/supabase-js": "^2.100.0",
     "@vercel/analytics": "^2.0.1",
@@ -29,7 +34,8 @@
     "react-is": "^18.3.1",
     "react-router-dom": "^7.13.2",
     "readany": "^0.2.0",
-    "recharts": "^3.8.1"
+    "recharts": "^3.8.1",
+    "tesseract.js": "7.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "8.6.2",
