@@ -11,6 +11,7 @@ import {
   Plus,
   PieChart,
   Receipt,
+  Coins,
   Settings,
   ShieldCheck,
   Sparkles,
@@ -31,6 +32,7 @@ import { inGroup } from '../lib/navGroups'
 const coreLinks = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/profile', icon: Sparkles, label: 'Profile' },
+  { to: '/budget', icon: Coins, label: 'Budget' },
   { to: '/expenses', icon: Receipt, label: 'Expenses' },
   { to: '/income', icon: Wallet, label: 'Income' },
   { to: '/bills', icon: CalendarClock, label: 'Bills' },

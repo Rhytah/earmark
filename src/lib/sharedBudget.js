@@ -1,13 +1,28 @@
-/** Normalise a budget line list (same shape as app_settings.budget). */
+import { withMonthly } from './budgetPeriods'
+
+/** Normalise a budget line list (same shape as app_settings.budget, periods included). */
 export function normalizeBudget(raw) {
   if (!Array.isArray(raw)) return []
   return raw
-    .map((b) => ({
-      category: String(b?.category ?? '').trim().slice(0, 100),
-      amount: Math.max(0, Number(b?.amount) || 0),
-      type: ['fixed', 'variable', 'savings'].includes(b?.type) ? b.type : 'variable',
-      color: /^#[0-9a-f]{6}$/i.test(String(b?.color ?? '')) ? b.color : '#888888',
-    }))
+    .map((b) => {
+      const { period, period_amount, timing, due_months, amount } = withMonthly({
+        amount: Math.max(0, Number(b?.amount) || 0),
+        period: b?.period,
+        period_amount: b?.period_amount,
+        timing: b?.timing,
+        due_months: b?.due_months,
+      })
+      return {
+        category: String(b?.category ?? '').trim().slice(0, 100),
+        amount,
+        type: ['fixed', 'variable', 'savings'].includes(b?.type) ? b.type : 'variable',
+        color: /^#[0-9a-f]{6}$/i.test(String(b?.color ?? '')) ? b.color : '#888888',
+        period,
+        period_amount,
+        timing,
+        due_months,
+      }
+    })
     .filter((b) => b.category)
 }
 

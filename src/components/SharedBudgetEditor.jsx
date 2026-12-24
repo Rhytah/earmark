@@ -20,7 +20,15 @@ export default function SharedBudgetEditor({ profile }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const update = (i, field, value) => setRows((list) => list.map((r, j) => (j === i ? { ...r, [field]: value } : r)))
+  // Typing a monthly amount here makes the line a plain monthly one (periods are set on the Budget page).
+  const update = (i, field, value) =>
+    setRows((list) =>
+      list.map((r, j) => {
+        if (j !== i) return r
+        if (field !== 'amount') return { ...r, [field]: value }
+        return { ...r, amount: value, period: 'month', period_amount: value, timing: 'spread', due_months: [] }
+      }),
+    )
 
   const save = async (next = rows) => {
     const clean = normalizeBudget(next)

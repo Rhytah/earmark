@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog, Palette } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
+import { Link } from 'react-router-dom'
 import { usePersonalSettings } from '../context/usePersonalSettings'
 import { DEFAULT_APP_SETTINGS, fmt } from '../lib/constants'
 import { syncExpensesFromSheet } from '../lib/googleSheetSync'
@@ -85,28 +86,6 @@ export default function Settings() {
   useEffect(() => {
     setDraft(cloneSettings(settings))
   }, [settings])
-
-  const updateBudgetRow = (i, field, value) => {
-    setDraft((d) => {
-      const budget = [...d.budget]
-      budget[i] = { ...budget[i], [field]: value }
-      return { ...d, budget }
-    })
-  }
-
-  const addBudgetRow = () => {
-    setDraft((d) => ({
-      ...d,
-      budget: [
-        ...d.budget,
-        { category: 'New category', amount: 100_000, type: 'variable', color: '#888888' },
-      ],
-    }))
-  }
-
-  const removeBudgetRow = (i) => {
-    setDraft((d) => ({ ...d, budget: d.budget.filter((_, j) => j !== i) }))
-  }
 
   const addExtraIncomeRow = () => {
     setDraft((d) => ({
@@ -231,7 +210,9 @@ export default function Settings() {
         target_per_week: Math.max(1, Number(t.target_per_week) || 1),
         unit_label: String(t.unit_label || 'session').trim() || 'session',
       })),
+      // Lines are edited on the Budget page; keep everything they carry (periods, due months, emoji).
       budget: draft.budget.map((b) => ({
+        ...b,
         category: String(b.category).trim(),
         amount: Number(b.amount),
         type: BUDGET_TYPES.includes(b.type) ? b.type : 'variable',
@@ -491,73 +472,12 @@ export default function Settings() {
       {tab === 'budget' && (
         <>
         <Card style={{ marginBottom: '1rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <SectionTitle style={{ marginBottom: 0 }}>Monthly budget lines</SectionTitle>
-            <Btn variant="ghost" size="sm" onClick={addBudgetRow} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-              <Plus size={16} /> Add line
-            </Btn>
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {draft.budget.map((row, i) => (
-              <div
-                key={i}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
-                  gap: 10,
-                  alignItems: 'end',
-                  padding: '10px 0',
-                  borderTop: i > 0 ? '1px solid var(--border)' : 'none',
-                }}
-              >
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Category</label>
-                  <input value={row.category} onChange={(e) => updateBudgetRow(i, 'category', e.target.value)} />
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Amount / month</label>
-                  <input
-                    type="number"
-                    value={row.amount}
-                    onChange={(e) => updateBudgetRow(i, 'amount', e.target.value)}
-                  />
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Type</label>
-                  <select value={row.type} onChange={(e) => updateBudgetRow(i, 'type', e.target.value)}>
-                    {BUDGET_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={fieldStyle}>
-                  <label style={labelStyle}>Color</label>
-                  <input
-                    type="color"
-                    value={row.color?.startsWith('#') ? row.color : '#888888'}
-                    onChange={(e) => updateBudgetRow(i, 'color', e.target.value)}
-                    style={{ height: 42, padding: 4, cursor: 'pointer' }}
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeBudgetRow(i)}
-                  disabled={draft.budget.length <= 1}
-                  style={{
-                    background: 'none',
-                    color: 'var(--muted)',
-                    padding: 10,
-                    opacity: draft.budget.length <= 1 ? 0.35 : 1,
-                  }}
-                  aria-label="Remove row"
-                >
-                  <Trash2 size={18} />
-                </button>
-              </div>
-            ))}
-          </div>
+          <SectionTitle>Budget lines</SectionTitle>
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--muted)', marginBottom: 'var(--space-3)' }}>
+            You have {draft.budget.length} {draft.budget.length === 1 ? 'line' : 'lines'}. Plan them by week, month, quarter
+            or year, and see what&apos;s left, on the Budget page.
+          </p>
+          <Link to="/budget" className="inline-link">Open the Budget page →</Link>
         </Card>
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Currencies</SectionTitle>

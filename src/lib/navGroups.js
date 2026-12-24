@@ -1,9 +1,10 @@
 /**
- * The phone tab bar groups pages: Money (expenses, income, bills) and
+ * The phone tab bar groups pages: Money (budget, expenses, income, bills) and
  * Plan (goals, investments). Everything else lives under More.
  */
 export const NAV_GROUPS = {
   money: [
+    { to: '/budget', label: 'Budget' },
     { to: '/expenses', label: 'Expenses' },
     { to: '/income', label: 'Income' },
     { to: '/bills', label: 'Bills' },

@@ -7,6 +7,7 @@ import { useExpensesRange, useIncomeRange } from '../lib/hooks'
 import { fmt } from '../lib/constants'
 import { buildMonthReview, monthBounds, previousMonth } from '../lib/monthReview'
 import { Card, SectionTitle, Spinner } from './UI'
+import { budgetForMonth } from '../lib/budgetPeriods'
 
 function Change({ value, invert = false }) {
   if (value == null) return null
@@ -40,7 +41,7 @@ export default function MonthReviewCard({ month, compact = false }) {
       prevExpenses: expenses.filter(inPrev),
       income: entries.filter(inMonth),
       prevIncome: entries.filter(inPrev),
-      budget: settings.budget,
+      budget: budgetForMonth(settings.budget, month),
     })
   }, [expenses, entries, month, prev, settings.budget])
 

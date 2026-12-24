@@ -20,6 +20,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const Admin = lazy(() => import('./pages/Admin'))
 const Shared = lazy(() => import('./pages/Shared'))
 const Bills = lazy(() => import('./pages/Bills'))
+const Budget = lazy(() => import('./pages/Budget'))
 import Login from './pages/Login'
 import Landing from './pages/Landing'
 import RecurringRunner from './components/RecurringRunner'
@@ -127,6 +128,7 @@ function AppRoutes({ theme, onToggleTheme }) {
             <Route path="/settings" element={<Settings />} />
             <Route path="/shared" element={<Shared />} />
             <Route path="/bills" element={<Bills />} />
+            <Route path="/budget" element={<Budget />} />
             <Route
               path="/admin"
               element={

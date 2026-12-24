@@ -1,0 +1,408 @@
+import { useCallback, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight, PieChart, Plus } from 'lucide-react'
+import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
+import { useSpace } from '../context/useSpace'
+import { useToast } from '../context/toastContext'
+import { useExpensesHistory, useExpensesRange, useIncomeRange, useInvestmentsRange } from '../lib/hooks'
+import { fmt, getCurrentMonth } from '../lib/constants'
+import { categoryEmoji } from '../lib/categoryEmoji'
+import { PERIODS, describeLine, normalizeLine, periodInfo, periodRange, MONTH_SHORT } from '../lib/budgetPeriods'
+import { buildBudgetView, lineInUse, removeLine, renameBudgetReferences, upsertLine } from '../lib/budgetEdits'
+import { renameCategoryEverywhere } from '../lib/budgetRename'
+import { incomeSummary, sumCarriedOver, sumLoggedIncome } from '../lib/income'
+import { previousMonth } from '../lib/monthReview'
+import { normalizeBudget } from '../lib/sharedBudget'
+import { saveSharedBudget } from '../lib/sharedProfiles'
+import { confirmAction } from '../lib/confirm'
+import { Card, Spinner } from '../components/UI'
+import BudgetLineSheet from '../components/BudgetLineSheet'
+
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+const VIEW_KEY = 'earmark:budget-view'
+
+function readView() {
+  try {
+    const v = localStorage.getItem(VIEW_KEY)
+    return PERIODS.some((p) => p.id === v) ? v : 'month'
+  } catch {
+    return 'month'
+  }
+}
+
+/** When a due bill next lands, from a month ('YYYY-MM'). */
+function nextDue(line, fromYm) {
+  const l = normalizeLine(line)
+  if (l.timing !== 'due') return null
+  const m = Number(fromYm.slice(5, 7))
+  const next = l.due_months.find((d) => d >= m) ?? l.due_months[0]
+  return MONTH_SHORT[next - 1]
+}
+
+function LineRow({ row, view, rangeStartYm, onOpen }) {
+  const { line, planned, spent, left, over, pct } = row
+  const l = normalizeLine(line)
+  const savings = line.type === 'savings'
+  const showHow = l.period !== view || l.timing === 'due'
+  const due = planned === 0 ? nextDue(line, rangeStartYm) : null
+  return (
+    <button type="button" className={`budget-line${over ? ' is-over' : ''}`} onClick={() => onOpen(line)}>
+      <span className="budget-line-emoji" aria-hidden style={{ '--line': line.color || 'var(--accent)' }}>
+        {categoryEmoji(line.category, line)}
+      </span>
+      <span className="budget-line-main">
+        <span className="budget-line-top">
+          <strong>{line.category}</strong>
+          <span className="budget-line-planned">{due ? `due ${due}` : `UGX ${fmt(planned)}`}</span>
+        </span>
+        <span className="budget-bar" aria-hidden>
+          <i style={{ width: `${pct}%`, background: over ? 'var(--red)' : line.color || 'var(--accent)' }} />
+        </span>
+        <span className="budget-line-bottom">
+          <span>{showHow ? describeLine(line, fmt) : savings ? `saved UGX ${fmt(spent)}` : `spent UGX ${fmt(spent)}`}</span>
+          <span className={over ? 'budget-over' : left > 0 ? 'budget-left' : ''}>
+            {due
+              ? spent > 0
+                ? `spent UGX ${fmt(spent)}`
+                : 'nothing due'
+              : over
+                ? `over by UGX ${fmt(-left)}`
+                : savings
+                  ? `UGX ${fmt(Math.max(0, left))} to go`
+                  : `UGX ${fmt(left)} left`}
+          </span>
+        </span>
+      </span>
+    </button>
+  )
+}
+
+/** Plan your money by week, month, quarter or year, and see what's left in each line. */
+export default function Budget() {
+  const { settings } = useAppSettings()
+  const personal = usePersonalSettings()
+  const { activeSpace, activeSpaceId, refresh } = useSpace()
+  const toast = useToast()
+  const [view, setViewState] = useState(readView)
+  const [anchor, setAnchor] = useState(today)
+  const [editing, setEditing] = useState(null) // null | { line } (line null = new)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  const setView = (v) => {
+    setViewState(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* private mode */
+    }
+  }
+
+  const range = useMemo(() => periodRange(view, anchor), [view, anchor])
+  const isCurrent = today() >= range.start && today() <= range.end
+  const budget = settings.budget
+  const { expenses, loading } = useExpensesRange(range.start, range.end)
+  const { entries } = useIncomeRange(range.start, range.end)
+  const { transactions } = useInvestmentsRange(range.start, range.end)
+  const lastMonth = previousMonth(getCurrentMonth())
+  const { expenses: history } = useExpensesHistory(3, lastMonth)
+
+  const model = useMemo(() => {
+    const spentByCategory = {}
+    for (const e of expenses) spentByCategory[e.category] = (spentByCategory[e.category] || 0) + Number(e.amount || 0)
+    // Investments are personal: money put in on the Investments page counts toward that line.
+    if (!activeSpaceId) {
+      const invested = (transactions || [])
+        .filter((t) => ['buy', 'deposit'].includes(t.tx_type))
+        .reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0)
+      if (invested) {
+        const k = settings.investments_category
+        spentByCategory[k] = (spentByCategory[k] || 0) + invested
+      }
+    }
+    const expected = incomeSummary(settings).total * range.monthsWorth
+    const logged = sumLoggedIncome(entries)
+    // Plan against what you expect to earn; a shared profile (no salary) plans against what's logged.
+    const income = (expected > 0 ? expected : logged) + sumCarriedOver(entries)
+    return { ...buildBudgetView({ budget, range, spentByCategory, income }), incomeIsLogged: !(expected > 0) }
+  }, [expenses, entries, transactions, budget, range, settings, activeSpaceId])
+
+  const historyFor = useCallback(
+    (name) => {
+      if (!name) return null
+      let last = 0
+      let total = 0
+      for (const e of history) {
+        if (e.category !== name) continue
+        total += Number(e.amount || 0)
+        if (String(e.date).startsWith(lastMonth)) last += Number(e.amount || 0)
+      }
+      return { lastMonth: Math.round(last), average: Math.round(total / 3) }
+    },
+    [history, lastMonth],
+  )
+
+  const persist = async (nextBudget, rename = null) => {
+    if (activeSpace) {
+      await saveSharedBudget(activeSpace.id, normalizeBudget(nextBudget))
+      await refresh()
+    } else {
+      const base = rename ? renameBudgetReferences(personal.settings, rename.from, rename.to) : personal.settings
+      const { error: err } = await personal.saveSettings({ ...base, budget: nextBudget })
+      if (err) throw new Error(err.message || 'Could not save your budget')
+    }
+    if (rename) await renameCategoryEverywhere(rename.from, rename.to, activeSpaceId)
+  }
+
+  const save = async (line) => {
+    const original = editing?.line?.category ?? null
+    const result = upsertLine(budget, original, line)
+    if (result.error) return setError(result.error)
+    setBusy(true)
+    setError('')
+    try {
+      const name = line.category.trim()
+      await persist(result.budget, original && original !== name ? { from: original, to: name } : null)
+      toast(original ? `Saved ${name}` : `Added ${name}`)
+      setEditing(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async () => {
+    const name = editing?.line?.category
+    if (!name) return
+    const blocked = activeSpace ? null : lineInUse(personal.settings, name)
+    if (blocked) return setError(`Can’t delete ${name}: ${blocked} Change that in Settings first.`)
+    const result = removeLine(budget, name)
+    if (result.error) return setError(result.error)
+    const ok = await confirmAction({
+      title: `Delete ${name}?`,
+      message: 'Past expenses keep their category; they’ll show as not in your budget.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
+    setBusy(true)
+    try {
+      await persist(result.budget)
+      toast(`Deleted ${name}`)
+      setEditing(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const open = (line) => {
+    setError('')
+    setEditing({ line })
+  }
+
+  const { income, planned, spent, unplanned } = model
+  const per = periodInfo(view)
+  const plannedPct = income > 0 ? Math.min(100, Math.round((planned / income) * 100)) : 100
+  const spentPct = planned > 0 ? Math.min(100, Math.round((spent / planned) * 100)) : 0
+  const startYm = range.start.slice(0, 7)
+
+  return (
+    <div className="page budget-page">
+      <header className="page-header">
+        <div>
+          <h1 className="page-title">Budget</h1>
+          <p className="page-subtitle">
+            {activeSpace && <span className="space-subtitle">{activeSpace.name} · </span>}
+            Plan by week, month, quarter or year. Tap a line to change it.
+          </p>
+        </div>
+        <div className="page-header-actions">
+          <button type="button" className="budget-btn budget-btn--sm" onClick={() => open(null)}>
+            <Plus size={15} /> Add line
+          </button>
+        </div>
+      </header>
+
+      <div className="budget-toolbar">
+        <div className="budget-seg budget-seg--views" role="tablist" aria-label="Budget period">
+          {PERIODS.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              role="tab"
+              aria-selected={view === p.id}
+              className={view === p.id ? 'active' : ''}
+              onClick={() => setView(p.id)}
+            >
+              {p.label}
+            </button>
+          ))}
+        </div>
+        <div className="budget-nav">
+          <button type="button" onClick={() => setAnchor(range.prev)} aria-label={`Previous ${per.label.toLowerCase()}`}>
+            <ChevronLeft size={18} />
+          </button>
+          <span className="budget-nav-label">{range.label}</span>
+          <button type="button" onClick={() => setAnchor(range.next)} aria-label={`Next ${per.label.toLowerCase()}`}>
+            <ChevronRight size={18} />
+          </button>
+          {!isCurrent && (
+            <button type="button" className="budget-nav-today" onClick={() => setAnchor(today())}>
+              Today
+            </button>
+          )}
+        </div>
+      </div>
+
+      <Card className="budget-summary">
+        <div className="budget-summary-head">
+          {income <= 0 ? (
+            <>
+              <span className="budget-summary-big">UGX {fmt(planned)}</span>
+              <span className="budget-summary-caption">planned {per.per} · add your income in Settings to see what’s left to plan</span>
+            </>
+          ) : unplanned >= 0 ? (
+            <>
+              <span className="budget-summary-big">UGX {fmt(unplanned)}</span>
+              <span className="budget-summary-caption">
+                {unplanned === 0 ? 'Every shilling has a job 🎯' : `still to plan ${per.per}`}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="budget-summary-big budget-over">UGX {fmt(-unplanned)}</span>
+              <span className="budget-summary-caption">planned more than you earn {per.per}</span>
+            </>
+          )}
+        </div>
+        <div className="budget-summary-stats">
+          <div>
+            <small>{model.incomeIsLogged ? 'Income logged' : 'Expected income'}</small>
+            <b>UGX {fmt(income)}</b>
+          </div>
+          <div>
+            <small>Planned</small>
+            <b>UGX {fmt(planned)}</b>
+          </div>
+          <div>
+            <small>Spent so far</small>
+            <b className={spent > planned ? 'budget-over' : ''}>UGX {fmt(spent)}</b>
+          </div>
+        </div>
+        <div className="budget-summary-bars">
+          <span className="budget-bar budget-bar--lg" title="Planned out of income">
+            <i style={{ width: `${plannedPct}%`, background: unplanned < 0 ? 'var(--red)' : 'var(--accent)' }} />
+          </span>
+          <span className="budget-bar budget-bar--lg" title="Spent out of planned">
+            <i style={{ width: `${spentPct}%`, background: spent > planned ? 'var(--red)' : 'var(--green)' }} />
+          </span>
+        </div>
+        <div className="budget-summary-legend">
+          <span><i style={{ background: 'var(--accent)' }} /> planned of income</span>
+          <span><i style={{ background: 'var(--green)' }} /> spent of planned</span>
+        </div>
+      </Card>
+
+      {activeSpace && (
+        <p className="budget-note">
+          You’re editing {activeSpace.name}’s shared budget. Everyone in it plans against these lines.
+        </p>
+      )}
+
+      {loading ? (
+        <Spinner />
+      ) : (
+        <>
+          {model.groups.map((g) => (
+            <section key={g.id} className="budget-group" aria-labelledby={`budget-group-${g.id}`}>
+              <div className="budget-group-head">
+                <div>
+                  <h2 id={`budget-group-${g.id}`}>{g.label}</h2>
+                  <p>{g.hint}</p>
+                </div>
+                <span>
+                  UGX {fmt(g.spent)} <small>of {fmt(g.planned)}</small>
+                </span>
+              </div>
+              <div className="budget-lines">
+                {g.lines.map((row) => (
+                  <LineRow key={row.line.category} row={row} view={view} rangeStartYm={startYm} onOpen={open} />
+                ))}
+              </div>
+            </section>
+          ))}
+
+          {model.offBudget.length > 0 && (
+            <section className="budget-group budget-group--off" aria-labelledby="budget-off">
+              <div className="budget-group-head">
+                <div>
+                  <h2 id="budget-off">Not in your budget</h2>
+                  <p>Spending in categories without a line. Add one to plan for it.</p>
+                </div>
+                <span>UGX {fmt(model.offBudgetTotal)}</span>
+              </div>
+              <div className="budget-lines">
+                {model.offBudget.map((o) => (
+                  <button
+                    key={o.category}
+                    type="button"
+                    className="budget-line budget-line--off"
+                    onClick={() => {
+                      setError('')
+                      setEditing({ line: null, preset: o.category })
+                    }}
+                  >
+                    <span className="budget-line-emoji" aria-hidden>{categoryEmoji(o.category)}</span>
+                    <span className="budget-line-main">
+                      <span className="budget-line-top">
+                        <strong>{o.category}</strong>
+                        <span className="budget-line-planned">UGX {fmt(o.spent)}</span>
+                      </span>
+                      <span className="budget-line-bottom">
+                        <span>spent {range.view === 'month' ? 'this month' : `this ${per.label.toLowerCase()}`}</span>
+                        <span className="budget-left">
+                          <Plus size={13} /> Add as a line
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {model.groups.length === 0 && (
+            <Card className="budget-empty">
+              <PieChart size={28} />
+              <p>No budget lines yet. Add what you spend on, and how often.</p>
+              <button type="button" className="budget-btn" onClick={() => open(null)}>
+                <Plus size={15} /> Add your first line
+              </button>
+            </Card>
+          )}
+        </>
+      )}
+
+      {editing && (
+        <BudgetLineSheet
+          key={editing.line?.category ?? editing.preset ?? 'new'}
+          line={editing.line ?? (editing.preset ? { category: editing.preset, type: 'variable', amount: 0 } : null)}
+          isNew={!editing.line}
+          usedColors={budget.map((b) => b.color)}
+          history={historyFor(editing.line?.category ?? editing.preset)}
+          busy={busy}
+          error={error}
+          onSave={save}
+          onDelete={remove}
+          onClose={() => setEditing(null)}
+        />
+      )}
+    </div>
+  )
+}

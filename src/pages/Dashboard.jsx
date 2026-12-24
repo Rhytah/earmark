@@ -15,6 +15,7 @@ import { listSavingsGoals } from '../lib/savingsGoals'
 import { GOAL_STATUS, goalProgress } from '../lib/savingsProgress'
 import { useExpenses, useIncome, useInvestments, useTrackerLogsBatch, useExpensesHistory } from '../lib/hooks'
 import { budgetLineAmount, fmt, getCurrentMonth } from '../lib/constants'
+import { budgetForMonth } from '../lib/budgetPeriods'
 import { monthIncomeView } from '../lib/income'
 import { computeTrackerSummary, enabledTrackers, getTrackerIcon } from '../lib/trackers'
 import { buildSpendingProfile } from '../lib/spendingProfile'
@@ -196,8 +197,9 @@ export default function Dashboard() {
   const isNarrow = useIsNarrow()
   const { user } = useAuth()
   const firstName = firstNameOf(user)
-  const { budget } = settings
   const [month, setMonth] = useState(getCurrentMonth())
+  // Each line's amount for this month: a bill due in January only counts in January.
+  const budget = useMemo(() => budgetForMonth(settings.budget, month), [settings.budget, month])
   const { entries: incomeEntries } = useIncome(month)
   const income = useMemo(() => monthIncomeView(settings, incomeEntries), [settings, incomeEntries])
   const monthlyIncome = income.basis
@@ -527,7 +529,7 @@ export default function Dashboard() {
               <> ({offBudget.categories.slice(0, 3).join(', ')}{offBudget.categories.length > 3 && ` +${offBudget.categories.length - 3}`})</>
             )}
             .{' '}
-            <Link to="/settings#budget" className="inline-link">Add to budget</Link>
+            <Link to="/budget" className="inline-link">Add to budget</Link>
             {offBudget.sheet > 0 && ' or rename the category column in your sheet'}.
           </p>
         )}
