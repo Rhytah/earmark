@@ -57,6 +57,8 @@ function AppRoutes({ theme, onToggleTheme }) {
   const { role: adminRole, loading: adminLoading } = useAdminRole(user?.id)
   // First launch of the app (not the website, which has its landing page): show the tips once.
   const [showWelcome, setShowWelcome] = useState(() => isNativeApp && !welcomeSeen())
+  // In the app, the tips' button goes straight on to creating an account.
+  const [landingAuth, setLandingAuth] = useState(null)
 
   useEffect(() => {
     if (!loading) hideSplash()
@@ -80,12 +82,13 @@ function AppRoutes({ theme, onToggleTheme }) {
         <WelcomeTips
           onDone={() => {
             markWelcomeSeen()
+            setLandingAuth('signup')
             setShowWelcome(false)
           }}
         />
       )
     }
-    return <Landing />
+    return <Landing initialAuth={landingAuth} />
   }
 
   return (

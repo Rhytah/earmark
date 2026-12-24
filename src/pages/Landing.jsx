@@ -4,6 +4,7 @@ import Login from './Login'
 import { startDemo } from '../lib/demo'
 import { OPEN_SIGNUP_KEY } from '../components/DemoBanner'
 import { useCountUp } from '../lib/useCountUp'
+import { isNativeApp } from '../lib/native'
 
 const STEPS = [
   {
@@ -246,9 +247,16 @@ function readOpenSignup() {
 
 const reveal = (visible) => `landing-reveal${visible ? ' is-visible' : ''}`
 
-export default function Landing() {
-  // Coming from the demo's "Create my own account": open straight on sign up.
-  const [authMode, setAuthMode] = useState(() => (readOpenSignup() ? 'signup' : null))
+/**
+ * initialAuth opens the sign in / sign up dialog straight away. In the phone app
+ * it opens on sign in anyway: people there came to use the app, not to read about it.
+ */
+export default function Landing({ initialAuth = null }) {
+  const [authMode, setAuthMode] = useState(() => {
+    // Coming from the demo's "Create my own account": open straight on sign up.
+    if (readOpenSignup()) return 'signup'
+    return initialAuth || (isNativeApp ? 'signin' : null)
+  })
   const [stepsRef, stepsVisible] = useReveal()
   const [featuresRef, featuresVisible] = useReveal()
   const [bandRef, bandVisible] = useReveal()

@@ -3513,9 +3513,11 @@ select option { background: var(--surface-solid); }
 /* Product visual: a phone with two floating chips */
 .landing-visual {
   position: relative;
-  justify-self: center;
-  width: min(100%, 340px);
-  padding: var(--space-5) 0;
+  /* Sits on the page's right edge; the side padding holds the floating chips,
+     so the chips (not the phone) line up with "Sign in" and the cards below. */
+  justify-self: end;
+  width: min(100%, calc(340px + 5.5rem));
+  padding: var(--space-5) 2.5rem var(--space-5) 3rem;
   animation: rise-in 0.6s var(--ease) 0.2s both;
 }
 .landing-visual::before {
@@ -3668,22 +3670,53 @@ select option { background: var(--surface-solid); }
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.15);
 }
 .landing-chip--private {
-  top: 14%;
-  right: -2.5rem;
+  top: 1.75rem; /* beside the notch, clear of the month name */
+  right: 0;
   transform: rotate(3deg);
   animation: toast-in 0.4s var(--ease) 0.9s both;
 }
 .landing-chip--toast {
   bottom: 0;
-  left: -3rem;
+  left: 0;
   transform: rotate(-2deg);
   animation: toast-in 0.4s var(--ease) 1.1s both;
 }
 .landing-chip--toast.is-next {
   animation-delay: 0s;
 }
+@media (max-width: 860px) {
+  .landing-visual { justify-self: center; }
+}
+/* Big screens: use more of the width and scale the hero up, rather than
+   leaving wide empty margins around a laptop-sized layout. */
+@media (min-width: 1400px) {
+  .landing {
+    --landing-max: 1320px;
+    --landing-gutter: 3rem;
+  }
+  .landing-hero { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .landing-title { font-size: clamp(3.5rem, 3.9vw, 4.5rem); }
+  .landing-brand { font-size: 1.35rem; }
+  .landing-nav-link { font-size: var(--text-md); padding: 0.55rem 1.1rem; }
+  .landing-lead { font-size: 1.25rem; max-width: 42ch; }
+  .landing-cta,
+  .landing-cta-ghost { font-size: 1.0625rem; padding: 0.95rem 1.6rem; }
+  .landing-visual { zoom: 1.2; }
+  .landing-section-title { font-size: 2.6rem; }
+  .landing-step,
+  .landing-feature { padding: var(--space-6); }
+  .landing-step h3,
+  .landing-feature h3 { font-size: var(--text-lg); }
+  .landing-step p,
+  .landing-feature p { font-size: var(--text-md); }
+}
+@media (min-width: 1800px) {
+  .landing { --landing-max: 1440px; }
+  .landing-visual { zoom: 1.35; }
+}
 @media (max-width: 520px) {
-  .landing-chip--private { right: -0.25rem; }
+  .landing-visual { padding-inline: 0; width: min(100%, 340px); }
+  .landing-chip--private { right: -0.25rem; top: 0; }
   .landing-chip--toast { left: -0.25rem; }
 }
 
