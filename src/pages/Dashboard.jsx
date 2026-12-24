@@ -26,6 +26,7 @@ import TrackReminderBanner from '../components/TrackReminderBanner'
 import SettleUpCard from '../components/SettleUpCard'
 import UpcomingBillsCard from '../components/UpcomingBillsCard'
 import MonthReviewCard from '../components/MonthReviewCard'
+import LeftoverCard from '../components/LeftoverCard'
 import { previousMonth } from '../lib/monthReview'
 import { Card, ProgressBar, SectionTitle, Badge, MonthPicker, Spinner } from '../components/UI'
 
@@ -105,29 +106,32 @@ function UsageBar({ pct, used, income, money }) {
 
 /** "Today" and "This week": what's left of the month spread over the days to go. */
 function AllowanceTiles({ allowance, money }) {
-  const tile = (label, { budget, spent }) => {
-    const over = spent > budget
-    return (
-      <div className="dashboard-allowance">
-        <span className="dashboard-allowance-label">{label}</span>
-        <strong>UGX {money(budget)}</strong>
-        <small style={over ? { color: 'var(--red)' } : undefined}>
-          {over ? `over by ${money(spent - budget)}` : `spent ${money(spent)}`}
-        </small>
-        <ProgressBar value={spent} max={budget || 1} color="var(--accent)" height={6} />
-      </div>
-    )
-  }
   return (
     <div className="dashboard-allowances" aria-label="What you can spend">
-      {tile('Today', allowance.day)}
-      {tile('This week', allowance.week)}
+      <AllowanceTile label="Today" {...allowance.day} money={money} />
+      <AllowanceTile label="This week" {...allowance.week} money={money} />
+    </div>
+  )
+}
+
+function AllowanceTile({ label, budget, spent, money }) {
+  const shown = useCountUp(budget)
+  const over = spent > budget
+  return (
+    <div className="dashboard-allowance">
+      <span className="dashboard-allowance-label">{label}</span>
+      <strong>UGX {money(shown)}</strong>
+      <small style={over ? { color: 'var(--red)' } : undefined}>
+        {over ? `over by ${money(spent - budget)}` : `spent ${money(spent)}`}
+      </small>
+      <ProgressBar value={spent} max={budget || 1} color="var(--accent)" height={6} />
     </div>
   )
 }
 
 /** The open savings goal closest to done. */
 function TopGoalCard({ goal, progress, money }) {
+  const saved = useCountUp(progress.saved)
   const emoji = categoryEmoji(goal.name)
   const status = GOAL_STATUS[progress.status]
   return (
@@ -143,7 +147,7 @@ function TopGoalCard({ goal, progress, money }) {
         <div className="dashboard-goal-main">
           <div className="dashboard-goal-name">{goal.name}</div>
           <div className="dashboard-goal-amount">
-            <strong>UGX {money(progress.saved)}</strong> <span>of {money(goal.target)}</span>
+            <strong>UGX {money(saved)}</strong> <span>of {money(goal.target)}</span>
           </div>
         </div>
         <span className="dashboard-goal-pct">{progress.pct}%</span>
@@ -165,14 +169,20 @@ function isWinDismissed(key) {
 
 /** A small win, shown until dismissed. Big ones also get confetti, once. */
 function WinCard({ win, onDismiss }) {
+  // Slide away before unmounting.
+  const [leaving, setLeaving] = useState(false)
+  const close = () => {
+    setLeaving(true)
+    setTimeout(onDismiss, 220)
+  }
   return (
-    <div className={`dashboard-win dashboard-win--${win.id}`} role="status">
+    <div className={`dashboard-win dashboard-win--${win.id}${leaving ? ' is-leaving' : ''}`} role="status">
       <span className="dashboard-win-emoji" aria-hidden>{win.emoji}</span>
       <div className="dashboard-win-body">
         <strong>{win.title}</strong>
         <span>{win.text}</span>
       </div>
-      <button type="button" className="dashboard-win-close" onClick={onDismiss} aria-label="Dismiss">
+      <button type="button" className="dashboard-win-close" onClick={close} aria-label="Dismiss">
         <X size={16} />
       </button>
     </div>
@@ -332,6 +342,17 @@ export default function Dashboard() {
     }
   }, [activeSpaceId])
   const topGoal = useMemo(() => pickTopGoal(goals, (g) => goalProgress(g, g.savings_contributions)), [goals])
+  // Open goals, closest to done first — the places a leftover can go.
+  const openGoals = useMemo(
+    () =>
+      goals
+        .filter((g) => !g.archived)
+        .map((goal) => ({ goal, progress: goalProgress(goal, goal.savings_contributions) }))
+        .filter((x) => x.progress.status !== 'done')
+        .sort((a, b) => b.progress.pct - a.progress.pct)
+        .slice(0, 3),
+    [goals],
+  )
 
   // One small win at a time: a month closed in the green, every category under
   // its limit, a no-spend day. Shown until dismissed; the big ones get confetti once.
@@ -377,7 +398,7 @@ export default function Dashboard() {
   )
 
   return (
-    <div className="page">
+    <div className="page dashboard-page">
       <header className="page-header">
         <div>
           <h1 className="page-title">
@@ -403,8 +424,11 @@ export default function Dashboard() {
         {allowance && <AllowanceTiles allowance={allowance} money={money} />}
         <div className="dashboard-hero-stats">
           <Link to="/income" className="dashboard-hero-stat">
-            <span>Income {income.hasLogged ? '' : '(expected)'}</span>
-            <strong>{money(income.hasLogged ? income.logged : income.total)}</strong>
+            <span>
+              Income {income.hasLogged ? '' : '(expected)'}
+              {income.carried > 0 ? ' + carried' : ''}
+            </span>
+            <strong>{money(monthlyIncome)}</strong>
           </Link>
           <Link to="/expenses" className="dashboard-hero-stat">
             <span>
@@ -445,6 +469,13 @@ export default function Dashboard() {
       {/* 2 · Needs your attention. Each card hides itself when there is nothing
           to do, and the whole group (with its heading) disappears when empty. */}
       <section className="dashboard-group dashboard-attention" aria-label="Needs your attention">
+        {month === getCurrentMonth() ? (
+          <LeftoverCard fromMonth={previousMonth(month)} intoMonth={month} goals={openGoals} />
+        ) : (
+          month < getCurrentMonth() && (
+            <LeftoverCard key={month} fromMonth={month} intoMonth={getCurrentMonth()} viewing goals={openGoals} />
+          )
+        )}
         <TrackReminderBanner />
         {activeSpace && <SettleUpCard profile={activeSpace} compact />}
         <UpcomingBillsCard />
@@ -488,6 +519,7 @@ export default function Dashboard() {
           )}
         </div>
 
+        <div key={spendTab} className="dashboard-tab-panel">
         {spendTab !== 'budget' ? (
           <SpendingInsightsCard
             insights={spendingInsights}
@@ -602,6 +634,7 @@ export default function Dashboard() {
         )}
         </>
         )}
+        </div>
       </Card>
       </section>
 
@@ -669,7 +702,7 @@ export default function Dashboard() {
                     </div>
                     {stats.unspent > 0 && (
                       <div className="dashboard-tracker-unspent">
-                        UGX {fmt(stats.unspent)} unspent
+                        UGX {fmt(stats.unspent)} left in this budget
                       </div>
                     )}
                   </Link>

@@ -28,6 +28,7 @@ export function ProgressBar({ value, max, color = 'var(--accent)', height = 6, s
     <div>
       <div style={{ background: 'var(--border2)', borderRadius: 99, height, overflow: 'hidden' }}>
         <div
+          className="ui-progress-fill"
           style={{
             height: '100%',
             width: `${Number.isFinite(pct) ? pct : 0}%`,

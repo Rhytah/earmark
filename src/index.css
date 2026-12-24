@@ -6488,3 +6488,203 @@ body { transition: background-color 0.3s var(--ease), color 0.3s var(--ease); }
 .dashboard-quick-actions { margin-bottom: var(--space-6); }
 .dashboard-hero { margin-bottom: var(--space-3); }
 .dashboard-win { margin-bottom: var(--space-3); }
+
+/* ═══ Leftover: give last month's leftover a job ═════════════════════════ */
+.leftover-card {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 10%, var(--surface-solid)), var(--surface-solid));
+}
+.leftover-teaser { display: flex; gap: var(--space-3); align-items: flex-start; margin-bottom: var(--space-4); }
+.leftover-emoji { font-size: var(--text-xl); line-height: 1; animation: win-pop 0.7s var(--ease) 0.2s both; }
+.leftover-teaser-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.leftover-teaser-text strong { font-size: var(--text-md); font-weight: 700; }
+.leftover-teaser-text span { font-size: var(--text-sm); color: var(--muted); }
+.leftover-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.leftover-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+}
+.leftover-total input { max-width: 10rem; text-align: right; font-weight: 700; }
+.leftover-rows { display: flex; flex-direction: column; margin-bottom: var(--space-3); }
+.leftover-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) 7.5rem auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+.leftover-rows > * + * { border-top: 1px solid var(--border); }
+.leftover-row-emoji { font-size: var(--text-lg); text-align: center; }
+.leftover-row-text { display: flex; flex-direction: column; min-width: 0; }
+.leftover-row-text strong { font-size: var(--text-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.leftover-row-text span { font-size: var(--text-2xs); color: var(--muted); }
+.leftover-row input { text-align: right; min-width: 0; padding-inline: var(--space-2) !important; font-variant-numeric: tabular-nums; }
+.leftover-rest {
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: 700;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.leftover-rest:disabled { opacity: 0.4; cursor: default; }
+.leftover-invest-name { margin: 0 0 var(--space-2) calc(2rem + var(--space-2)); width: calc(100% - 2rem - var(--space-2)); }
+.leftover-summary { font-size: var(--text-sm); color: var(--muted); margin-bottom: var(--space-3); }
+.leftover-summary--warn { color: var(--red); }
+@media (max-width: 767px) {
+  .leftover-row { grid-template-columns: 1.5rem minmax(0, 1fr) 7rem auto; gap: var(--space-2); }
+}
+
+/* ═══ Motion ═════════════════════════════════════════════════════════════
+   Short, purposeful animations. The reduced-motion rule at the top of this
+   file turns all of them off for people who ask their phone for less motion. */
+
+/* Moving between pages: a quick fade (opacity only — a transform here would
+   trap the pages' fixed-position sheets and dialogs). */
+.route-enter { animation: fade-in 0.22s var(--ease); }
+
+/* Dashboard: sections rise in one after another. */
+.dashboard-page > * { animation: rise-in 0.45s var(--ease) backwards; }
+.dashboard-page > :nth-child(2) { animation-delay: 0.04s; }
+.dashboard-page > :nth-child(3) { animation-delay: 0.09s; }
+.dashboard-page > :nth-child(4) { animation-delay: 0.14s; }
+.dashboard-page > :nth-child(5) { animation-delay: 0.19s; }
+.dashboard-page > :nth-child(6) { animation-delay: 0.24s; }
+.dashboard-page > :nth-child(n + 7) { animation-delay: 0.29s; }
+
+/* Bars fill from empty the first time they draw. */
+.ui-progress-fill { animation: progress-grow 0.8s var(--ease) backwards; }
+@keyframes progress-grow { from { width: 0; } }
+
+/* Budget rows slide in, one after another. */
+.dashboard-budget-list > .breakdown-row { animation: rise-in 0.35s var(--ease) backwards; }
+.dashboard-budget-list > .breakdown-row:nth-child(2) { animation-delay: 0.05s; }
+.dashboard-budget-list > .breakdown-row:nth-child(3) { animation-delay: 0.1s; }
+.dashboard-budget-list > .breakdown-row:nth-child(4) { animation-delay: 0.15s; }
+.dashboard-budget-list > .breakdown-row:nth-child(n + 5) { animation-delay: 0.2s; }
+
+/* Switching Budget / What you buy / Habits. */
+.dashboard-tab-panel { animation: tab-in 0.25s var(--ease); }
+@keyframes tab-in { from { opacity: 0; transform: translateX(6px); } }
+
+/* Quick actions: the icon bounces when pressed. */
+.dashboard-quick-action:active .dashboard-quick-icon { animation: tap-bounce 0.35s var(--ease); }
+@keyframes tap-bounce {
+  40% { transform: scale(0.85); }
+  70% { transform: scale(1.1); }
+}
+
+/* The win card slides away when dismissed. */
+.dashboard-win.is-leaving { animation: slide-away 0.22s var(--ease) forwards; }
+@keyframes slide-away { to { opacity: 0; transform: translateX(24px) scale(0.97); } }
+
+/* Leftover card */
+.leftover-panel { animation: rise-in 0.3s var(--ease); }
+.leftover-panel.is-leaving { animation: slide-away 0.26s var(--ease) forwards; }
+.leftover-panel--open .leftover-row { animation: rise-in 0.3s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 60ms + 80ms); }
+.leftover-row input.is-filled { animation: filled-pulse 0.5s var(--ease); }
+@keyframes filled-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
+  100% { box-shadow: 0 0 0 8px transparent; }
+}
+.leftover-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+  padding-block: var(--space-5);
+  animation: done-in 0.4s var(--ease), done-out 0.4s var(--ease) 2.8s forwards;
+}
+.leftover-done strong { font-size: var(--text-lg); font-weight: 800; }
+.leftover-done > span { font-size: var(--text-sm); color: var(--muted); }
+.leftover-coins { display: flex; gap: var(--space-2); font-size: var(--text-xl); margin-bottom: var(--space-2); }
+.leftover-coins span { display: inline-block; animation: coin-hop 0.9s var(--ease) backwards; animation-delay: calc(var(--i) * 90ms); }
+@keyframes coin-hop {
+  0% { transform: translateY(16px) scale(0.4); opacity: 0; }
+  50% { transform: translateY(-14px) scale(1.15); opacity: 1; }
+  75% { transform: translateY(3px) scale(0.95); }
+  100% { transform: translateY(0) scale(1); }
+}
+@keyframes done-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes done-out { to { opacity: 0; transform: scale(0.97); } }
+
+/* Theme picker: the chosen palette pops. */
+.theme-palette.active .theme-palette-check { animation: pop 0.35s var(--ease); }
+
+/* ═══ Charts (all pages) ══════════════════════════════════════════════════ */
+/* Clicking a chart drew the browser's focus box around it or its slices. */
+.recharts-wrapper :focus,
+.recharts-surface:focus,
+.recharts-sector:focus,
+.recharts-wrapper:focus-visible { outline: none; }
+/* The library's default hover box is white with coloured text; match the theme. */
+.recharts-default-tooltip {
+  background: var(--surface-solid) !important;
+  border: 1px solid var(--border2) !important;
+  border-radius: var(--radius-sm) !important;
+  box-shadow: var(--shadow-sm);
+  padding: var(--space-2) var(--space-3) !important;
+  font-size: var(--text-xs);
+}
+.recharts-default-tooltip .recharts-tooltip-label { color: var(--text); font-weight: 600; margin-bottom: var(--space-1) !important; }
+.recharts-default-tooltip .recharts-tooltip-item { color: var(--text) !important; }
+.recharts-tooltip-cursor { fill: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* ═══ Reports: "Where your money went" donut + list ═══════════════════════ */
+.donut {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: center;
+}
+.donut-chart { position: relative; aspect-ratio: 1; width: 100%; max-width: 240px; margin-inline: auto; }
+.donut-slice { cursor: pointer; transition: opacity 0.2s var(--ease); }
+.donut-center {
+  position: absolute;
+  inset: 22%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  line-height: 1.2;
+}
+.donut-center-emoji { font-size: var(--text-xl); animation: pop 0.3s var(--ease); }
+.donut-center-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.donut-center strong { font-size: var(--text-lg); font-weight: 800; letter-spacing: -0.02em; }
+.donut-center-pct { font-size: var(--text-2xs); color: var(--muted); }
+.donut-list { display: flex; flex-direction: column; min-width: 0; }
+.donut-list .breakdown-row { transition: background 0.15s var(--ease), opacity 0.2s var(--ease); }
+.donut-list .breakdown-row.is-active { background: var(--surface2); border-radius: var(--radius-sm); }
+.donut-list .breakdown-row.is-active .breakdown-row-emoji { transform: scale(1.1) rotate(-6deg); }
+.donut-list .breakdown-row.is-dim { opacity: 0.55; }
+.donut-bar { display: block; height: 6px; border-radius: var(--radius-pill); background: var(--border2); overflow: hidden; }
+.donut-bar > span { display: block; height: 100%; border-radius: inherit; animation: progress-grow 0.8s var(--ease) backwards; }
+.donut-more { margin-top: var(--space-2); font-size: var(--text-sm); }
+@media (max-width: 640px) {
+  .donut { grid-template-columns: 1fr; gap: var(--space-3); }
+  .donut-chart { max-width: 220px; }
+}
+/* Keep the bar and % columns lined up whatever the amount's width. */
+.breakdown-row-amount { min-width: 4.5rem; }
+.donut-list .breakdown-row-amount { min-width: 5rem; }

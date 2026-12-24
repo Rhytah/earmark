@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import { AuthProvider } from './context/AuthProvider'
 import { SettingsProvider } from './context/SettingsProvider'
 import { SpaceProvider } from './context/SpaceProvider'
@@ -49,6 +49,7 @@ function GoogleSheetSyncRunner() {
 
 function AppRoutes({ theme, onToggleTheme }) {
   const { user, loading, passwordRecovery } = useAuth()
+  const location = useLocation()
   const { role: adminRole, loading: adminLoading } = useAdminRole(user?.id)
   // First launch of the app (not the website, which has its landing page): show the tips once.
   const [showWelcome, setShowWelcome] = useState(() => isNativeApp && !welcomeSeen())
@@ -99,7 +100,8 @@ function AppRoutes({ theme, onToggleTheme }) {
       <OfflineSync />
       <div className="app-shell">
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
-        <main className="main-content">
+        {/* Keyed by path so each page fades in when you move between them. */}
+        <main className="main-content route-enter" key={location.pathname}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/expenses" element={<Expenses />} />

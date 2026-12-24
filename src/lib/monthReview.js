@@ -3,6 +3,8 @@
  * Pure: pass the two months' expenses and income (already scoped to the space).
  */
 
+import { isCarryOver } from './income'
+
 function sum(rows) {
   return (rows || []).reduce((s, r) => s + (Number(r.amount) || 0), 0)
 }
@@ -32,8 +34,9 @@ export function pctChange(now, before) {
 export function buildMonthReview({ expenses, prevExpenses, income, prevIncome, budget = [] }) {
   const spent = sum(expenses)
   const prevSpent = sum(prevExpenses)
-  const inc = sum(income)
-  const prevInc = sum(prevIncome)
+  // A carried-over leftover isn't new income; counting it would inflate "kept X%".
+  const inc = sum((income || []).filter((r) => !isCarryOver(r)))
+  const prevInc = sum((prevIncome || []).filter((r) => !isCarryOver(r)))
 
   const now = byCategory(expenses)
   const before = byCategory(prevExpenses)

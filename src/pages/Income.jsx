@@ -303,6 +303,12 @@ export default function Income() {
                 · expected UGX {fmt(incomeView.total)} from Settings
               </span>
             )}
+            {incomeView.carried > 0 && (
+              <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
+                {' '}
+                · plus UGX {fmt(incomeView.carried)} carried over from last month
+              </span>
+            )}
           </p>
         </div>
         <div className="page-header-actions">

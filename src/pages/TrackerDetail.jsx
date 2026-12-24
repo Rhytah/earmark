@@ -166,7 +166,7 @@ export default function TrackerDetail() {
           color="var(--teal)"
         />
         {unitCost > 0 && <MetricCard label="Actual spend" value={stats.spent} />}
-        {unitCost > 0 && <MetricCard label="Unspent → savings" value={stats.unspent} color="var(--green)" />}
+        {unitCost > 0 && <MetricCard label="Left in budget" value={stats.unspent} color="var(--green)" />}
         {budget > 0 && <MetricCard label="Budget" value={budget} color="var(--muted)" />}
       </div>
 
@@ -184,7 +184,8 @@ export default function TrackerDetail() {
         )}
         {stats.unspent > 0 && unitCost > 0 && (
           <div style={{ marginTop: 10, fontSize: 13, color: 'var(--green)', fontWeight: 500 }}>
-            UGX {fmt(stats.unspent)} rolling to savings from missed {unitLabelPlural}
+            UGX {fmt(stats.unspent)} left in this budget from missed {unitLabelPlural}. Whatever&rsquo;s left at
+            month end, you can send to a goal or investment at the start of next month.
           </div>
         )}
       </Card>
