@@ -33,9 +33,21 @@ export function normalizeScannedExpense(raw, { categories, paymentMethods }) {
   const category = matchFromList(expense.category, categories, categories[0] || '')
   const payment_method = matchFromList(expense.payment_method, paymentMethods, paymentMethods[0] || 'Card')
 
+  const items = (Array.isArray(raw?.items) ? raw.items : [])
+    .map((item) => {
+      const n = Number(String(item?.amount ?? '').replace(/,/g, '').replace(/[^\d.-]/g, ''))
+      return {
+        description: String(item?.description || item?.name || '').trim().slice(0, 200),
+        amount: Number.isFinite(n) && n > 0 ? n : '',
+        category: matchFromList(item?.category, categories, category),
+      }
+    })
+    .filter((item) => item.description && item.amount)
+
   return {
     date,
     amount: Number.isFinite(amount) && amount > 0 ? amount : '',
+    items,
     description,
     category,
     payment_method,

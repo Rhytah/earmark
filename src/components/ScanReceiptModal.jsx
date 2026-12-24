@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, FileUp, Paperclip, Sparkles, X } from 'lucide-react'
+import { Camera, FileUp, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { scanReceipt, scanReceiptWithAi } from '../lib/receiptScan'
-import { attachReceiptToExpense, uploadExpenseReceipt } from '../lib/expenseReceipts'
+import { attachReceiptToExpense, attachReceiptToExpenses, uploadExpenseReceipt } from '../lib/expenseReceipts'
+import { fmt } from '../lib/constants'
 import { Btn, Card } from './UI'
 
 const IMAGE_ACCEPT = 'image/*,image/jpeg,image/png,image/webp,image/heic'
@@ -18,7 +19,7 @@ function isAllowedReceiptFile(file) {
   )
 }
 
-export default function ScanReceiptModal({ categories, paymentMethods, onAdd, onClose }) {
+export default function ScanReceiptModal({ categories, paymentMethods, onAdd, onAddMany, onClose }) {
   const cameraInputRef = useRef(null)
   const fileInputRef = useRef(null)
   const [file, setFile] = useState(null)
@@ -30,6 +31,9 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
   const [scanResult, setScanResult] = useState(null) // { source, amountFound }
   const [scanFailed, setScanFailed] = useState(false)
   const [error, setError] = useState('')
+  const [items, setItems] = useState([]) // [{ description, amount, category }]
+  const [byItem, setByItem] = useState(false) // save each item as its own expense
+  const [keepRest, setKeepRest] = useState(true) // also save what the items don't cover (tax, unread lines)
 
   useEffect(() => {
     if (!file?.type?.startsWith('image/')) {
@@ -42,6 +46,17 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
   }, [file])
 
   const setField = (key, value) => setForm((f) => ({ ...f, [key]: value }))
+  const setItem = (index, key, value) =>
+    setItems((list) => list.map((item, i) => (i === index ? { ...item, [key]: value } : item)))
+  const removeItem = (index) => setItems((list) => list.filter((_, i) => i !== index))
+  const addItem = () => {
+    setItems((list) => [...list, { description: '', amount: '', category: form?.category || categories[0] || '' }])
+    setByItem(true)
+  }
+
+  const itemsTotal = items.reduce((s, i) => s + (Number(i.amount) || 0), 0)
+  const receiptTotal = Number(form?.amount) || 0
+  const rest = receiptTotal - itemsTotal
 
   const handleFile = (next) => {
     if (next && !isAllowedReceiptFile(next)) {
@@ -54,6 +69,8 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
     setScanResult(null)
     setScanFailed(false)
     setError('')
+    setItems([])
+    setByItem(false)
   }
 
   /** withAi: false = free, on this device; true = Claude (paid, daily limit). */
@@ -73,6 +90,9 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         amount: result.amount,
         payment_method: result.payment_method,
       })
+      setItems(result.items || [])
+      setByItem(Boolean(result.items?.length))
+      setKeepRest(true)
       setScanNotes(result.notes || '')
       setScanResult({ source: result.source, amountFound: result.amountFound })
       setScanFailed(false)
@@ -90,7 +110,61 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
     </Btn>
   )
 
+  /** Each item becomes its own expense, so reports show what was actually bought. */
+  const handleSaveItems = async () => {
+    const shop = form.description?.trim()
+    if (!items.length) {
+      setError('Add at least one item, or switch to one total.')
+      return
+    }
+    const bad = items.findIndex((i) => !i.description?.trim() || !(Number(i.amount) > 0))
+    if (bad >= 0) {
+      setError(`Item ${bad + 1} needs a name and an amount.`)
+      return
+    }
+    const label = (name) => (shop ? `${name} · ${shop}` : name)
+    const rows = items.map((i) => ({
+      date: form.date,
+      category: i.category,
+      description: label(i.description.trim()),
+      amount: Number(i.amount),
+      payment_method: form.payment_method,
+    }))
+    if (keepRest && rest >= 1) {
+      rows.push({
+        date: form.date,
+        category: form.category,
+        description: label('Other on receipt'),
+        amount: Math.round(rest * 100) / 100,
+        payment_method: form.payment_method,
+      })
+    }
+
+    setSaving(true)
+    setError('')
+    const { data, error: addErr } = await onAddMany(rows)
+    if (addErr) {
+      setError(addErr.message || 'Could not save the items.')
+      setSaving(false)
+      return
+    }
+    const ids = (data || []).map((r) => r.id).filter(Boolean)
+    if (file && ids.length) {
+      try {
+        const { path, name } = await uploadExpenseReceipt(file, ids[0])
+        await attachReceiptToExpenses(ids, path, name)
+      } catch (uploadErr) {
+        setError(uploadErr.message || 'Items saved but receipt upload failed.')
+        setSaving(false)
+        return
+      }
+    }
+    setSaving(false)
+    onClose()
+  }
+
   const handleSave = async () => {
+    if (byItem && onAddMany) return handleSaveItems()
     if (!form?.amount || Number.isNaN(Number(form.amount))) {
       setError('Enter a valid amount.')
       return
@@ -224,31 +298,128 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
             <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {field('Date', <input type="date" value={form.date} onChange={(e) => setField('date', e.target.value)} />)}
               {field(
-                'Category',
-                <select value={form.category} onChange={(e) => setField('category', e.target.value)}>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>,
-              )}
-              {field(
-                'Description',
+                byItem ? 'Shop' : 'Description',
                 <input
                   value={form.description}
                   onChange={(e) => setField('description', e.target.value)}
                   placeholder="Merchant or note"
                 />,
               )}
-              {field(
-                'Amount (UGX)',
-                <input
-                  type="number"
-                  value={form.amount}
-                  onChange={(e) => setField('amount', e.target.value)}
-                  placeholder="0"
-                />,
+              {items.length > 0 && (
+                <div className="receipt-mode" role="group" aria-label="How to save this receipt">
+                  <button type="button" className={byItem ? 'active' : ''} onClick={() => setByItem(true)}>
+                    Each item ({items.length})
+                  </button>
+                  <button type="button" className={!byItem ? 'active' : ''} onClick={() => setByItem(false)}>
+                    One total
+                  </button>
+                </div>
+              )}
+              {byItem ? (
+                <div className="receipt-items">
+                  {items.map((item, i) => (
+                    <div className="receipt-item" key={i}>
+                      <input
+                        className="receipt-item-name"
+                        value={item.description}
+                        onChange={(e) => setItem(i, 'description', e.target.value)}
+                        placeholder="Item"
+                        aria-label={`Item ${i + 1} name`}
+                      />
+                      <input
+                        className="receipt-item-amount"
+                        type="number"
+                        inputMode="decimal"
+                        value={item.amount}
+                        onChange={(e) => setItem(i, 'amount', e.target.value)}
+                        placeholder="0"
+                        aria-label={`Item ${i + 1} amount`}
+                      />
+                      <select
+                        className="receipt-item-category"
+                        value={item.category}
+                        onChange={(e) => setItem(i, 'category', e.target.value)}
+                        aria-label={`Item ${i + 1} category`}
+                      >
+                        {categories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="receipt-item-remove"
+                        onClick={() => removeItem(i)}
+                        title="Remove item"
+                        aria-label={`Remove item ${i + 1}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  ))}
+                  <button type="button" className="receipt-item-add" onClick={addItem}>
+                    <Plus size={14} /> Add item
+                  </button>
+                  {field(
+                    'Receipt total (UGX)',
+                    <input type="number" value={form.amount} onChange={(e) => setField('amount', e.target.value)} placeholder="0" />,
+                  )}
+                  <div className="receipt-items-sum">
+                    Items add up to <strong>UGX {fmt(itemsTotal)}</strong>
+                    {receiptTotal > 0 && Math.abs(rest) >= 1 && (
+                      rest > 0 ? (
+                        <label className="receipt-items-rest">
+                          <input type="checkbox" checked={keepRest} onChange={(e) => setKeepRest(e.target.checked)} />
+                          Also save the other UGX {fmt(rest)} (tax or lines not read) as “Other on receipt” in {form.category}
+                        </label>
+                      ) : (
+                        <span style={{ color: 'var(--amber)' }}>
+                          {' '}· UGX {fmt(-rest)} more than the receipt total. Check the amounts.
+                        </span>
+                      )
+                    )}
+                  </div>
+                  {rest > 0 &&
+                    keepRest &&
+                    field(
+                      'Category for the rest',
+                      <select value={form.category} onChange={(e) => setField('category', e.target.value)}>
+                        {categories.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>,
+                    )}
+                </div>
+              ) : (
+                <>
+                  {field(
+                    'Category',
+                    <select value={form.category} onChange={(e) => setField('category', e.target.value)}>
+                      {categories.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>,
+                  )}
+                  {field(
+                    'Amount (UGX)',
+                    <input
+                      type="number"
+                      value={form.amount}
+                      onChange={(e) => setField('amount', e.target.value)}
+                      placeholder="0"
+                    />,
+                  )}
+                  {onAddMany && (
+                    <button type="button" className="receipt-item-add" onClick={addItem}>
+                      <Plus size={14} /> Split into items
+                    </button>
+                  )}
+                </>
               )}
               {field(
                 'Payment method',
@@ -264,7 +435,7 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
             {error && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 10 }}>{error}</div>}
             <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
               <Btn onClick={() => void handleSave()} disabled={saving}>
-                {saving ? 'Saving…' : 'Save expense'}
+                {saving ? 'Saving…' : byItem ? `Save ${items.length + (keepRest && rest >= 1 ? 1 : 0)} expenses` : 'Save expense'}
               </Btn>
               <Btn variant="ghost" onClick={() => setForm(null)} disabled={saving || Boolean(scanning)}>
                 Scan again

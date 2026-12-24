@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
+import { receiptPathsInUse } from './expenseReceipts'
 import { getCurrentMonth } from './constants'
 
 function getMonthRange(month) {
@@ -63,7 +64,9 @@ export function useExpenses(month = getCurrentMonth()) {
     const { data, error } = await supabase.from('expenses').delete().eq('id', id).select('receipt_path')
     if (!error) {
       setExpenses(prev => prev.filter(e => e.id !== id))
-      const receiptPaths = (data || []).map((r) => r.receipt_path).filter(Boolean)
+      const deleted = (data || []).map((r) => r.receipt_path).filter(Boolean)
+      const inUse = await receiptPathsInUse(deleted)
+      const receiptPaths = deleted.filter((p) => !inUse.has(p))
       if (receiptPaths.length) {
         const { error: fileErr } = await supabase.storage.from('expense-receipts').remove(receiptPaths)
         if (fileErr) console.error('[supabase receipt cleanup]', fileErr.message, fileErr)

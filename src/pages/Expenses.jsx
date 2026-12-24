@@ -609,10 +609,15 @@ export default function Expenses() {
 
   const handleDelete = async (expense) => {
     const label = expense.description || expense.category
+    // Items from one scanned receipt share its file; deleting one item keeps the file for the others.
+    const sharedReceipt =
+      Boolean(expense.receipt_path) &&
+      expenses.some((o) => o.id !== expense.id && o.receipt_path === expense.receipt_path)
+    const losesReceipt = expense.receipt_path && !sharedReceipt
     // A deleted receipt file can't be brought back, so those still ask first.
-    if (expense.receipt_path && !window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})? Its receipt will be deleted too.`)) return
+    if (losesReceipt && !window.confirm(`Delete "${label}" (UGX ${fmt(expense.amount)})? Its receipt will be deleted too.`)) return
     setDeleting(expense.id)
-    if (expense.receipt_path) {
+    if (losesReceipt) {
       try {
         await removeExpenseReceipt(expense)
       } catch {
@@ -627,7 +632,7 @@ export default function Expenses() {
     }
     toast({
       message: `Deleted "${label}"`,
-      action: expense.receipt_path
+      action: losesReceipt
         ? undefined
         : {
             label: 'Undo',
@@ -640,6 +645,8 @@ export default function Expenses() {
                 payment_method: expense.payment_method,
                 source: expense.source,
                 sheet_row_key: expense.sheet_row_key ?? null,
+                receipt_path: expense.receipt_path ?? null,
+                receipt_name: expense.receipt_name ?? null,
               })
               toast(undoErr ? { tone: 'error', message: "Couldn't restore it." } : `Restored "${label}"`)
               if (!undoErr) void refetch()
@@ -701,6 +708,7 @@ export default function Expenses() {
           categories={categories}
           paymentMethods={paymentMethods}
           onAdd={addExpense}
+          onAddMany={addExpensesBulk}
           onClose={() => {
             setShowScan(false)
             void refetch()

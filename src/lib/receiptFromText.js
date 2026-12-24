@@ -210,6 +210,90 @@ function findCategory(text, categories) {
   return categories?.[0] || ''
 }
 
+// ---------- line items ----------
+
+// Food and household words that usually mean a grocery item, wherever it was bought.
+const ITEM_HINTS = [
+  [/sugar|bread|loaf|milk|rice|flour|posho|maize|beans|oil\b|salt|tea\b|coffee|eggs?\b|meat|beef|chicken|fish|tilapia|matooke|banana|tomato|onion|potato|cabbage|fruit|apple|orange|juice|water\b|soda|yog(?:h)?urt|cheese|butter|blue\s*band|margarine|biscuit|cereal|pasta|spaghetti|noodles|soap|detergent|omo|toilet|tissue|serviette|toothpaste|lotion|vaseline|sanitary|pads|diaper|nappy|groundnut|peanut|g\.?nut|sauce|ketchup|spice|royco|honey|jam|sausage|snack|crisps|chips/i, 'Groceries'],
+  [/petrol|diesel|unleaded|fuel|v-?power|super\b|pms\b|ago\b/i, 'Transport'],
+  [/beer|wine|spirit|whisk(?:e)?y|vodka|gin\b|meal|burger|pizza|sandwich|chips\s*&|fries|combo|cappuccino|latte|espresso|smoothie/i, 'Dining & misc'],
+  [/airtime|bundle|data\b/i, 'Subscriptions'],
+]
+
+/** Best category for one item: what it is first, then where it was bought. */
+export function categoryForItem(name, categories, fallback) {
+  // Food bought at a restaurant or cafe is eating out, not groceries.
+  const eatingOut = fallback && fallback === matchFromList('Dining & misc', categories, null)
+  for (const [re, cat] of ITEM_HINTS) {
+    if (eatingOut && cat === 'Groceries') continue
+    if (re.test(name)) {
+      const hit = matchFromList(cat, categories, null)
+      if (hit) return hit
+    }
+  }
+  return fallback
+}
+
+// Lines inside the item list that are never items.
+const NOT_ITEM =
+  /\b(?:tin|tel|phone|fax|date|time|cashier|till|served|receipt|invoice|fdn|fiscal|verification|device|serial|efris|vat|tax|change|tendered|cash|card|momo|mobile\s*money|discount|saving|points|balance|rounding|qty|quantity|description|unit\s*price|price|amount|items?\s*(?:count|sold)?|no\.?\s*of)\b|www\.|@\s*\w+\.|^[-=*_.\s]+$/i
+const END_OF_ITEMS = new RegExp(
+  String.raw`sub\s*-?\s*${TOTAL}|(?:^|[^a-z])${TOTAL}(?![a-z])|gross\s*amount|net\s*amount|amount\s*(?:due|payable|paid)|balance\s*due|to\s*pay\b`,
+  'i',
+)
+// "2 x 3,500", "1 @ 5,000", "3 PCS" — quantity / unit-price rows that belong to the item above.
+const QTY_ROW = /^\s*\d+(?:\.\d+)?\s*(?:x|×|\*|@|pcs?|nos?|units?|kg|ltrs?)(?![a-z])/i
+
+/** Item name with the prices, barcodes and quantity columns taken off. */
+function itemName(line) {
+  const tokens = line.split(' ')
+  // Barcodes / item codes at the start.
+  while (tokens.length && /^\d{4,}$/.test(tokens[0])) tokens.shift()
+  // Prices, quantities and currency at the end.
+  while (tokens.length && /^(?:[\d,.]+(?:\/=)?|x|×|\*|@|ugx|ushs?|shs?|[a-z]?)$/i.test(tokens[tokens.length - 1])) tokens.pop()
+  const name = tokens.join(' ').replace(/[*=_~]+/g, ' ').replace(/\s+/g, ' ').trim()
+  if (name.replace(/[^A-Za-z]/g, '').length < 2) return ''
+  return tidyName(name)
+}
+
+/**
+ * The things bought, each with what was paid for it (the last amount on its row).
+ * Reads between the shop's header and the first subtotal/total line.
+ */
+export function findItems(lines, total) {
+  const end = lines.findIndex((l) => END_OF_ITEMS.test(l))
+  const region = end > 0 ? lines.slice(0, end) : lines
+  const items = []
+  let pending = '' // a name whose price is on the next row
+
+  for (const line of region) {
+    const qtyRow = QTY_ROW.test(line)
+    if (NOT_ITEM.test(line) || (!qtyRow && NOT_MERCHANT.test(line))) {
+      pending = ''
+      continue
+    }
+    const nums = amountsIn(line)
+    const name = qtyRow ? '' : itemName(line)
+    const price = nums[nums.length - 1]
+
+    if (name && price >= 50) {
+      items.push({ description: name, amount: price })
+      pending = ''
+    } else if (name && !nums.length) {
+      pending = name
+    } else if (!name && pending && price >= 50) {
+      items.push({ description: pending, amount: price })
+      pending = ''
+    }
+  }
+
+  // The shop name and address rows above the items can look like items with no price; those were dropped.
+  // A list that adds up to far more than the total was misread (e.g. unit price and line total both counted).
+  const sum = items.reduce((s, i) => s + i.amount, 0)
+  if (!items.length || (total && sum > total * 1.5)) return []
+  return items
+}
+
 const SOURCE_NOTE = {
   pdf: 'Read from the PDF on this device.',
   photo: 'Read from the photo on this device.',
@@ -229,6 +313,12 @@ export function expenseFromDocumentText(markdown, { categories = [], paymentMeth
   const { amount, sure } = findAmount(lines)
   const date = findDate(lines)
 
+  const category = findCategory(text, categories)
+  const items = findItems(lines, amount).map((i) => ({
+    ...i,
+    category: categoryForItem(i.description, categories, category),
+  }))
+
   const checks = []
   if (amount == null) checks.push("couldn't find the total")
   else if (!sure) checks.push('no "Total" line, so the biggest amount was used')
@@ -240,10 +330,11 @@ export function expenseFromDocumentText(markdown, { categories = [], paymentMeth
       date: date || new Date().toISOString().slice(0, 10),
       amount: amount ?? '',
       description: findMerchant(lines),
-      category: findCategory(text, categories),
+      category,
       payment_method: findPaymentMethod(text, paymentMethods),
       currency: 'UGX',
     },
+    items,
     confidence: amount != null && sure && date ? 'medium' : 'low',
     notes: checks.length ? `${base} Check it: ${checks.join('; ')}.` : `${base} Check the details before saving.`,
     amountFound: amount != null,

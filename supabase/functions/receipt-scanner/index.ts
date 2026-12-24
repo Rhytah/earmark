@@ -1,4 +1,4 @@
-// Reads receipt images/PDFs and returns structured expense fields.
+// Reads receipt images/PDFs and returns structured expense fields and line items.
 
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts'
 import { requireUser } from '../_shared/auth.ts'
@@ -56,11 +56,17 @@ serve(async (req) => {
     const payList = Array.isArray(paymentMethods) ? paymentMethods.filter(Boolean).join(', ') : ''
 
     const prompt =
-      'Extract one expense from this receipt. Return STRICT JSON only with this shape: ' +
-      '{"expense":{"date":"YYYY-MM-DD","amount":0,"description":"","category":"","payment_method":"","currency":"UGX"},"confidence":"high|medium|low","notes":""}. ' +
+      'Extract the expense and every item bought from this receipt. Return STRICT JSON only with this shape: ' +
+      '{"expense":{"date":"YYYY-MM-DD","amount":0,"description":"","category":"","payment_method":"","currency":"UGX"},' +
+      '"items":[{"description":"","amount":0,"category":""}],"confidence":"high|medium|low","notes":""}. ' +
       'Rules: amount is the total paid as a plain number (no commas). date is the transaction date in ISO format. ' +
       'description is the merchant or short summary. ' +
-      (catList ? `category MUST be one of: ${catList}. Pick the closest match.` : 'category is your best guess for the purchase type.') +
+      'items lists each product or service line in receipt order: description is a short readable product name ' +
+      '(no barcodes or item codes), amount is the line total paid for it (quantity times unit price) as a plain number. ' +
+      'Leave out subtotal, tax, VAT, discount, change and payment lines. If no items are listed, return an empty array. ' +
+      (catList
+        ? `category (for the expense and each item) MUST be one of: ${catList}. Pick the closest match for what the item is.`
+        : 'category is your best guess for the purchase type.') +
       (payList ? ` payment_method MUST be one of: ${payList}. Guess from card/cash/mobile hints.` : '') +
       ' If unsure, use empty strings and explain in notes.'
 
@@ -90,7 +96,7 @@ serve(async (req) => {
       headers,
       body: JSON.stringify({
         model: 'claude-sonnet-4-6',
-        max_tokens: 800,
+        max_tokens: 2500,
         temperature: 0.1,
         messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, mediaBlock] }],
       }),
