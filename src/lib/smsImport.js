@@ -52,7 +52,7 @@ export async function findExistingRefs(refs) {
  * Save accepted drafts: expenses to `expenses`, income to `income_entries`.
  * Returns { expenses, income, error } with counts actually saved.
  */
-export async function saveDrafts(drafts, { includeFees = true, fallbackCategory = '' } = {}) {
+export async function saveDrafts(drafts, { includeFees = true, fallbackCategory = '', sharedProfileId = null } = {}) {
   const ok = drafts.filter((r) => r.kind !== 'skip' && r.date && draftAmount(r, includeFees) > 0)
   const expenses = ok
     .filter((r) => r.kind === 'expense')
@@ -63,6 +63,7 @@ export async function saveDrafts(drafts, { includeFees = true, fallbackCategory 
       amount: draftAmount(r, includeFees),
       payment_method: r.payment_method,
       source: 'manual',
+      shared_profile_id: sharedProfileId,
     }))
   const income = ok
     .filter((r) => r.kind === 'income')
@@ -72,6 +73,7 @@ export async function saveDrafts(drafts, { includeFees = true, fallbackCategory 
       description: String(r.description || '').trim().slice(0, 1000),
       amount: draftAmount(r, includeFees),
       payment_method: r.payment_method,
+      shared_profile_id: sharedProfileId,
     }))
 
   const [expRes, incRes] = await Promise.all([

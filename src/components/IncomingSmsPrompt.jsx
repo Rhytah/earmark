@@ -3,6 +3,7 @@ import { X, Check, MessageSquareText, ChevronDown, ChevronUp } from 'lucide-reac
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
+import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
 import { useCategoryMemory } from '../lib/categorySuggest'
@@ -56,6 +57,7 @@ function wasHandled(body) {
 
 export default function IncomingSmsPrompt() {
   const { settings } = useAppSettings()
+  const { activeSpaceId } = useSpace()
   const toast = useToast()
   const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
   // Read when a draft is built; kept in a ref so a late load doesn't reset a draft being edited.
@@ -185,7 +187,7 @@ export default function IncomingSmsPrompt() {
 
   const accept = async () => {
     setBusy(true)
-    const res = await saveDrafts([draft], { includeFees: true, fallbackCategory: categories[0] })
+    const res = await saveDrafts([draft], { includeFees: true, fallbackCategory: categories[0], sharedProfileId: activeSpaceId })
     setBusy(false)
     if (res.error) {
       toast({ tone: 'error', message: `Couldn't save: ${res.error.message}` })

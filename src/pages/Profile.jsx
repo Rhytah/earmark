@@ -11,12 +11,15 @@ import SpendingProfile from '../components/SpendingProfile'
 import { Spinner } from '../components/UI'
 import ProfileIdentityCard from '../components/ProfileIdentityCard'
 
+// Spending personality and badges are yours: everything you logged, in any space.
+const MINE = { space: 'mine' }
+
 export default function Profile() {
   const { settings } = useAppSettings()
   const { budget } = settings
   const monthlyIncome = totalMonthlyIncome(settings)
   const month = getCurrentMonth()
-  const { expenses, loading } = useExpensesHistory(6, month)
+  const { expenses, loading } = useExpensesHistory(6, month, MINE)
 
   const spendingProfile = useMemo(
     () => buildSpendingProfile(expenses, { salary: monthlyIncome, budget }),

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthProvider'
 import { SettingsProvider } from './context/SettingsProvider'
+import { SpaceProvider } from './context/SpaceProvider'
 import { useAuth } from './context/useAuth'
 import Nav from './components/Nav'
 import Dashboard from './pages/Dashboard'
@@ -17,6 +18,8 @@ import Settings from './pages/Settings'
 import Login from './pages/Login'
 import Landing from './pages/Landing'
 import Admin from './pages/Admin'
+import Shared from './pages/Shared'
+import SharedInvitePrompt from './components/SharedInvitePrompt'
 import { useAdminRole } from './lib/adminService'
 import { Spinner } from './components/UI'
 import { useGoogleSheetSync } from './lib/useGoogleSheetSync'
@@ -80,12 +83,14 @@ function AppRoutes({ theme, onToggleTheme }) {
 
   return (
     <SettingsProvider>
+      <SpaceProvider>
       <ToastProvider>
       <GoogleSheetSyncRunner />
       <TrackingReminderRunner />
       <ConfettiHost />
       <OnboardingGate />
       <IncomingSmsPrompt />
+      <SharedInvitePrompt />
       <div className="app-shell">
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
         <main className="main-content">
@@ -101,6 +106,7 @@ function AppRoutes({ theme, onToggleTheme }) {
             <Route path="/investments" element={<Investments />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/shared" element={<Shared />} />
             <Route
               path="/admin"
               element={
@@ -111,6 +117,7 @@ function AppRoutes({ theme, onToggleTheme }) {
         </main>
       </div>
       </ToastProvider>
+      </SpaceProvider>
     </SettingsProvider>
   )
 }

@@ -15,6 +15,7 @@ import {
   Sparkles,
   Sun,
   TrendingUp,
+  Users,
   Wallet,
   X,
 } from 'lucide-react'
@@ -22,6 +23,8 @@ import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { enabledTrackers, getTrackerIcon } from '../lib/trackers'
 import { displayNameOf } from '../lib/userDisplay'
+import { useSpace } from '../context/useSpace'
+import SpaceSwitcher from './SpaceSwitcher'
 
 const coreLinks = [
   { to: '/', icon: LayoutDashboard, label: 'Dashboard' },
@@ -31,12 +34,14 @@ const coreLinks = [
   { to: '/goals', icon: TrendingUp, label: 'Goals' },
   { to: '/investments', icon: Landmark, label: 'Investments' },
   { to: '/reports', icon: PieChart, label: 'Reports' },
+  { to: '/shared', icon: Users, label: 'Shared' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ]
 
 export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
   const { settings } = useAppSettings()
   const { user, signOut } = useAuth()
+  const { activeSpace, setActiveSpaceId } = useSpace()
   const email = user?.email ?? ''
   const displayName = displayNameOf(user)
   const location = useLocation()
@@ -126,6 +131,7 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         </span>
         <span className="nav-brand-title">{settings.app_title}</span>
       </div>
+      <SpaceSwitcher onSwitched={closeMobile} />
       {links.map((item) => {
         const LinkIcon = item.icon
         return (
@@ -192,6 +198,19 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
         <div className="nav-mobile-title" aria-hidden>
           {pinnedTitle}
         </div>
+        {activeSpace && (
+          <button
+            type="button"
+            className="space-chip"
+            onClick={() => setActiveSpaceId(null)}
+            title="Viewing a shared profile. Tap to go back to personal."
+            aria-label={`Viewing ${activeSpace.name}. Switch back to personal.`}
+          >
+            <Users size={13} />
+            <span>{activeSpace.name}</span>
+            <X size={12} />
+          </button>
+        )}
       </header>
 
       <button

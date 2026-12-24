@@ -5444,3 +5444,235 @@ a.insight-habit:hover {
 .profile-teaser-content .profile-teaser-kicker {
   display: none;
 }
+
+/* ── Shared profiles ───────────────────────────────────────────────────── */
+.space-switcher {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 0.5rem 1rem;
+}
+.space-switcher-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.space-switcher select {
+  padding: 0.5rem 0.7rem;
+  font-weight: 600;
+}
+.space-chip {
+  display: none;
+}
+@media (max-width: 767px) {
+  .space-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-left: auto;
+    max-width: 40vw;
+    padding: 4px 9px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .space-chip span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+.space-subtitle {
+  color: var(--accent);
+  font-weight: 600;
+}
+.entry-author {
+  color: var(--accent);
+}
+
+.shared-card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.shared-muted {
+  font-size: 12px;
+  color: var(--muted);
+}
+.shared-help {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+.shared-lead {
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0 0 1rem;
+}
+.shared-details {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shared-details .ui-section-title {
+  margin-top: 8px;
+}
+.shared-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.shared-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.shared-list li + li {
+  border-top: 1px solid var(--border);
+}
+.shared-list-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+}
+.shared-list-main .shared-muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shared-icon-btn {
+  background: none;
+  color: var(--muted);
+  padding: 6px;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+}
+.shared-icon-btn:hover {
+  color: var(--text);
+  background: var(--surface2);
+}
+.shared-invite-row {
+  display: flex;
+  gap: 8px;
+}
+.shared-invite-row input {
+  flex: 1;
+  min-width: 0;
+}
+.shared-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.shared-details > .ui-btn {
+  align-self: flex-start;
+}
+.shared-danger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.shared-error {
+  color: var(--red);
+  font-size: 12px;
+  margin-top: 6px;
+}
+.shared-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.9rem;
+  font-weight: 700;
+  font-size: 16px;
+}
+.shared-modal-head > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.shared-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shared-import {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.shared-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-top: 4px;
+}
+.shared-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 14px;
+}
+.shared-checks label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.shared-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 14px;
+}
+.shared-option input {
+  margin-top: 2px;
+}
+.shared-option-on {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.shared-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.shared-option-help {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.45;
+}
+.shared-dates {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shared-dates input {
+  flex: 1;
+  min-width: 0;
+}

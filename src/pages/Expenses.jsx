@@ -2,7 +2,10 @@ import { useRef, useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil, MessageSquareText } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
+import { useAuth } from '../context/useAuth'
+import { useSpace } from '../context/useSpace'
 import { useExpenses } from '../lib/hooks'
+import SpaceSelect from '../components/SpaceSelect'
 import { parseExpensePasteMode } from '../lib/ledgerPaste'
 import {
   attachReceiptToExpense,
@@ -198,6 +201,11 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
 function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, paymentMethods }) {
   const editing = Boolean(initial)
   const today = new Date().toISOString().split('T')[0]
+  const { user } = useAuth()
+  const { activeSpaceId } = useSpace()
+  // Only whoever logged an entry moves it between personal and shared. Sheet rows stay
+  // personal: the next sync would replace a moved one.
+  const canChooseSpace = !editing || (initial.user_id === user?.id && initial.source !== 'google_sheet')
   const [form, setForm] = useState(() =>
     editing
       ? {
@@ -206,6 +214,7 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           description: initial.description ?? '',
           amount: String(initial.amount ?? ''),
           payment_method: initial.payment_method,
+          shared_profile_id: initial.shared_profile_id ?? null,
         }
       : {
           date: today,
@@ -213,6 +222,7 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           description: '',
           amount: '',
           payment_method: paymentMethods[0] ?? 'Card',
+          shared_profile_id: activeSpaceId,
         },
   )
   // Keep the record's current values selectable even if they're no longer in Settings,
@@ -254,6 +264,7 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
       amount,
       payment_method: form.payment_method,
     }
+    if (canChooseSpace) fields.shared_profile_id = form.shared_profile_id
     if (editing) {
       const { error: updErr } = await onUpdate(initial.id, fields)
       setSaving(false)
@@ -337,6 +348,9 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
               ))}
             </select>
           ))}
+          {canChooseSpace && (
+            <SpaceSelect value={form.shared_profile_id} onChange={(v) => set('shared_profile_id', v)} />
+          )}
           {!editing && field(
             'Receipt (optional)',
             <div className="receipt-upload">
@@ -469,7 +483,7 @@ function SwipeToDelete({ onDelete, label, disabled, children }) {
   )
 }
 
-function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, deleting }) {
+function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, deleting, author, canAttach }) {
   const fileRef = useRef(null)
   const [receiptBusy, setReceiptBusy] = useState(false)
 
@@ -517,6 +531,12 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
             <span>{expense.category}</span>
             <span>·</span>
             <span>{expense.payment_method}</span>
+            {author && (
+              <>
+                <span>·</span>
+                <span className="entry-author">{author}</span>
+              </>
+            )}
             {expense.source === 'google_sheet' && (
               <>
                 <span>·</span>
@@ -560,7 +580,7 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
           >
             <Receipt size={14} />
           </button>
-        ) : (
+        ) : canAttach && (
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -593,6 +613,8 @@ export default function Expenses() {
   const paymentMethods = settings.payment_methods?.length ? settings.payment_methods : ['Card']
   const [month, setMonth] = useState(getCurrentMonth())
   const { expenses, loading, addExpense, addExpensesBulk, updateExpense, deleteExpense, refetch } = useExpenses(month)
+  const { user } = useAuth()
+  const { activeSpace, activeSpaceId, memberName } = useSpace()
   const [searchParams, setSearchParams] = useSearchParams()
   const [showForm, setShowForm] = useState(false)
   const toast = useToast()
@@ -680,10 +702,12 @@ export default function Expenses() {
                 description: expense.description,
                 amount: expense.amount,
                 payment_method: expense.payment_method,
+                shared_profile_id: expense.shared_profile_id ?? null,
                 source: expense.source,
                 sheet_row_key: expense.sheet_row_key ?? null,
-                receipt_path: expense.receipt_path ?? null,
-                receipt_name: expense.receipt_name ?? null,
+                // A restored entry is yours; someone else's receipt file stays in their folder.
+                receipt_path: expense.user_id === user?.id ? expense.receipt_path ?? null : null,
+                receipt_name: expense.user_id === user?.id ? expense.receipt_name ?? null : null,
               })
               toast(undoErr ? { tone: 'error', message: "Couldn't restore it." } : `Restored "${label}"`)
               if (!undoErr) void refetch()
@@ -709,6 +733,7 @@ export default function Expenses() {
         <div>
           <h1 className="page-title">Expenses</h1>
           <p className="page-subtitle">
+            {activeSpace && <span className="space-subtitle">{activeSpace.name} · </span>}
             Total:{' '}
             <span style={{ color: 'var(--text)', fontWeight: 600 }}>UGX {fmt(total)}</span>
           </p>
@@ -856,6 +881,8 @@ export default function Expenses() {
                         onDelete={handleDelete}
                         onEdit={setEditingExpense}
                         onReceiptUpdated={() => void refetch()}
+                        author={activeSpaceId ? memberName(e.user_id) : null}
+                        canAttach={e.user_id === user?.id}
                       />
                     </SwipeToDelete>
                   </div>

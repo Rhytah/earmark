@@ -19,6 +19,9 @@ import { buildSpendingInsights } from '../lib/spendingInsights'
 import TrackReminderBanner from '../components/TrackReminderBanner'
 import { Card, ProgressBar, SectionTitle, Badge, MonthPicker, Spinner } from '../components/UI'
 
+// Spending personality and badges are yours: everything you logged, in any space.
+const MINE = { space: 'mine' }
+
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null
   return (
@@ -126,7 +129,7 @@ export default function Dashboard() {
   const trackers = useMemo(() => enabledTrackers(settings.trackers), [settings.trackers])
   const trackerIds = useMemo(() => trackers.map((t) => t.id), [trackers])
   const { expenses, loading } = useExpenses(month)
-  const { expenses: profileExpenses, loading: historyLoading } = useExpensesHistory(6, month)
+  const { expenses: profileExpenses, loading: historyLoading } = useExpensesHistory(6, month, MINE)
   const { transactions } = useInvestments(month)
   const { logsByTracker, loading: trackersLoading } = useTrackerLogsBatch(month, trackerIds)
 

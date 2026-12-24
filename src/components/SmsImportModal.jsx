@@ -3,6 +3,7 @@ import { X, ClipboardPaste, MessageSquareText } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { incomeSourceOptions } from '../lib/income'
 import { useAppSettings } from '../context/useAppSettings'
+import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages, parseSmsMessages } from '../lib/smsTransactions'
 import { useCategoryMemory } from '../lib/categorySuggest'
@@ -20,6 +21,7 @@ const KIND_LABEL = { expense: 'Expense', income: 'Income', skip: "Don't import" 
 
 export default function SmsImportModal({ onClose, onImported }) {
   const { settings } = useAppSettings()
+  const { activeSpaceId } = useSpace()
   const toast = useToast()
   const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
   const paymentMethods = useMemo(
@@ -97,7 +99,7 @@ export default function SmsImportModal({ onClose, onImported }) {
     if (!chosen.length) return
     setBusy(true)
     setErrMsg('')
-    const res = await saveDrafts(chosen, { includeFees, fallbackCategory: categories[0] })
+    const res = await saveDrafts(chosen, { includeFees, fallbackCategory: categories[0], sharedProfileId: activeSpaceId })
     setBusy(false)
     const bits = []
     if (res.expenses) bits.push(`${res.expenses} expense${res.expenses === 1 ? '' : 's'}`)

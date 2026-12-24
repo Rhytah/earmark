@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react'
 import { Pencil, Trash2, Plus, X, MessageSquareText } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
+import { useAuth } from '../context/useAuth'
+import { useSpace } from '../context/useSpace'
 import { useIncome } from '../lib/hooks'
+import SpaceSelect from '../components/SpaceSelect'
 import { useToast } from '../context/toastContext'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { incomeSourceOptions, monthIncomeView } from '../lib/income'
@@ -25,6 +28,10 @@ function sourceColor(source, settings) {
 function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paymentMethods }) {
   const editing = Boolean(initial)
   const today = new Date().toISOString().split('T')[0]
+  const { user } = useAuth()
+  const { activeSpaceId } = useSpace()
+  // Only whoever logged an entry moves it between personal and shared.
+  const canChooseSpace = !editing || initial.user_id === user?.id
   const knownSource = editing && sources.includes(initial.source)
   const [form, setForm] = useState(() =>
     editing
@@ -36,6 +43,7 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
           description: initial.description ?? '',
           amount: String(initial.amount ?? ''),
           payment_method: initial.payment_method,
+          shared_profile_id: initial.shared_profile_id ?? null,
         }
       : {
           date: today,
@@ -44,6 +52,7 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
           description: '',
           amount: '',
           payment_method: paymentMethods[0] ?? 'Bank transfer',
+          shared_profile_id: activeSpaceId,
         },
   )
   const paymentOptions =
@@ -78,6 +87,7 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
       amount,
       payment_method: form.payment_method,
     }
+    if (canChooseSpace) fields.shared_profile_id = form.shared_profile_id
     const { error: saveError } = editing ? await onUpdate(initial.id, fields) : await onAdd(fields)
     setSaving(false)
     if (saveError) setError(saveError.message ?? 'Could not save')
@@ -142,6 +152,9 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
               ))}
             </select>,
           )}
+          {canChooseSpace && (
+            <SpaceSelect value={form.shared_profile_id} onChange={(v) => set('shared_profile_id', v)} />
+          )}
           {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{error}</div>}
           <Btn onClick={() => void handleSubmit()} disabled={saving}>
             {saving ? 'Saving…' : editing ? 'Save changes' : 'Add income'}
@@ -152,7 +165,7 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
   )
 }
 
-function IncomeRow({ entry, color, onDelete, onEdit, deleting }) {
+function IncomeRow({ entry, color, onDelete, onEdit, deleting, author }) {
   return (
     <div
       style={{
@@ -171,6 +184,7 @@ function IncomeRow({ entry, color, onDelete, onEdit, deleting }) {
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
             {entry.source} · {entry.payment_method}
+            {author && <> · <span className="entry-author">{author}</span></>}
           </div>
         </button>
       </div>
@@ -204,6 +218,7 @@ export default function Income() {
   const sources = useMemo(() => incomeSourceOptions(settings), [settings])
   const [month, setMonth] = useState(getCurrentMonth())
   const { entries, loading, addIncome, updateIncome, deleteIncome } = useIncome(month)
+  const { activeSpace, activeSpaceId, memberName } = useSpace()
   const [editingEntry, setEditingEntry] = useState(null)
   const toast = useToast()
   const addIncomeWithToast = async (fields) => {
@@ -248,6 +263,7 @@ export default function Income() {
             description: entry.description ?? '',
             amount: entry.amount,
             payment_method: entry.payment_method,
+            shared_profile_id: entry.shared_profile_id ?? null,
           })
           toast(undoErr ? { tone: 'error', message: "Couldn't restore it." } : `Restored "${label}"`)
         },
@@ -262,9 +278,10 @@ export default function Income() {
         <div>
           <h1 className="page-title">Income</h1>
           <p className="page-subtitle">
+            {activeSpace && <span className="space-subtitle">{activeSpace.name} · </span>}
             Received:{' '}
             <span style={{ color: 'var(--green)', fontWeight: 600 }}>UGX {fmt(incomeView.logged)}</span>
-            {incomeView.total > 0 && incomeView.logged !== incomeView.total && (
+            {!activeSpaceId && incomeView.total > 0 && incomeView.logged !== incomeView.total && (
               <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
                 {' '}
                 · expected UGX {fmt(incomeView.total)} from Settings
@@ -285,7 +302,7 @@ export default function Income() {
 
       {showSms && <SmsImportModal onClose={() => setShowSms(false)} />}
 
-      {incomeView.total > 0 && (
+      {!activeSpaceId && incomeView.total > 0 && (
         <Card style={{ marginBottom: '1rem' }}>
           <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
             You&apos;re expecting UGX {fmt(incomeView.salary)} in salary
@@ -354,6 +371,7 @@ export default function Income() {
                         deleting={deleting}
                         onDelete={handleDelete}
                         onEdit={setEditingEntry}
+                        author={activeSpaceId ? memberName(entry.user_id) : null}
                       />
                     </div>
                   ))}

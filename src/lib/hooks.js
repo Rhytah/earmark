@@ -1,7 +1,32 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useContext } from 'react'
 import { supabase } from './supabase'
 import { receiptPathsInUse } from './expenseReceipts'
 import { getCurrentMonth } from './constants'
+import { useSpace } from '../context/useSpace'
+import { AuthContext } from '../context/authContext'
+
+/**
+ * Which expense / income rows a hook reads, and where new rows go.
+ *   default: the active space: personal rows (not shared), or one shared profile's rows.
+ *   { space: 'mine' }: every row you logged yourself, whatever space it's in
+ *                      (your spending personality and badges).
+ */
+function useScope(options) {
+  const { activeSpaceId } = useSpace()
+  const userId = useContext(AuthContext)?.user?.id ?? null
+  const mineUserId = options?.space === 'mine' ? userId : null
+  return { spaceId: mineUserId ? null : activeSpaceId, mineUserId }
+}
+
+function applyScope(query, spaceId, mineUserId) {
+  if (mineUserId) return query.eq('user_id', mineUserId)
+  return spaceId ? query.eq('shared_profile_id', spaceId) : query.is('shared_profile_id', null)
+}
+
+/** New rows go to the active space unless the caller chose one (shared_profile_id key present). */
+function inSpace(row, spaceId) {
+  return Object.prototype.hasOwnProperty.call(row, 'shared_profile_id') ? row : { ...row, shared_profile_id: spaceId }
+}
 
 function getMonthRange(month) {
   const [year, monthNum] = month.split('-').map(Number)
@@ -16,20 +41,19 @@ function getMonthRange(month) {
 export function useExpenses(month = getCurrentMonth()) {
   const [expenses, setExpenses] = useState([])
   const [loading, setLoading] = useState(true)
+  const { spaceId } = useScope()
 
   const fetch = useCallback(async () => {
     setLoading(true)
     const { start, end } = getMonthRange(month)
-    const { data, error } = await supabase
-      .from('expenses')
-      .select('*')
+    const { data, error } = await applyScope(supabase.from('expenses').select('*'), spaceId, null)
       .gte('date', start)
       .lte('date', end)
       .order('date', { ascending: false })
     if (error) console.error('[supabase expenses]', error.message, error)
     setExpenses(data || [])
     setLoading(false)
-  }, [month])
+  }, [month, spaceId])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
@@ -42,21 +66,27 @@ export function useExpenses(month = getCurrentMonth()) {
   }, [fetch])
 
   const addExpense = async (expense) => {
-    const { data, error } = await supabase.from('expenses').insert([expense]).select()
-    if (!error) setExpenses((prev) => [data[0], ...prev])
+    const row = inSpace(expense, spaceId)
+    const { data, error } = await supabase.from('expenses').insert([row]).select()
+    // Saved into another space (the form's "Save to"): it doesn't belong in this list.
+    if (!error && (row.shared_profile_id ?? null) === spaceId) setExpenses((prev) => [data[0], ...prev])
     return { data: data?.[0] ?? null, error }
   }
 
   const addExpensesBulk = async (rows) => {
     if (!rows?.length) return { data: [], error: null }
-    const { data, error } = await supabase.from('expenses').insert(rows).select()
+    const { data, error } = await supabase.from('expenses').insert(rows.map((r) => inSpace(r, spaceId))).select()
     if (!error) await fetch()
     return { data, error }
   }
 
   const updateExpense = async (id, patch) => {
     const { data, error } = await supabase.from('expenses').update(patch).eq('id', id).select().single()
-    if (!error) setExpenses((prev) => prev.map((e) => (e.id === id ? data : e)))
+    if (!error) {
+      setExpenses((prev) =>
+        (data.shared_profile_id ?? null) === spaceId ? prev.map((e) => (e.id === id ? data : e)) : prev.filter((e) => e.id !== id),
+      )
+    }
     return { data, error }
   }
 
@@ -166,9 +196,10 @@ export function useTrackerLogsBatch(month = getCurrentMonth(), trackerIds = []) 
   return { logsByTracker, loading, refetch: fetch }
 }
 
-export function useExpensesHistory(monthsBack = 6, endMonth = getCurrentMonth()) {
+export function useExpensesHistory(monthsBack = 6, endMonth = getCurrentMonth(), options = undefined) {
   const [expenses, setExpenses] = useState([])
   const [loading, setLoading] = useState(true)
+  const { spaceId, mineUserId } = useScope(options)
 
   const fetch = useCallback(async () => {
     setLoading(true)
@@ -177,16 +208,14 @@ export function useExpensesHistory(monthsBack = 6, endMonth = getCurrentMonth())
     const start = startDate.toISOString().slice(0, 10)
     const { end } = getMonthRange(endMonth)
 
-    const { data, error } = await supabase
-      .from('expenses')
-      .select('*')
+    const { data, error } = await applyScope(supabase.from('expenses').select('*'), spaceId, mineUserId)
       .gte('date', start)
       .lte('date', end)
       .order('date', { ascending: true })
     if (error) console.error('[supabase expenses history]', error.message, error)
     setExpenses(data || [])
     setLoading(false)
-  }, [monthsBack, endMonth])
+  }, [monthsBack, endMonth, spaceId, mineUserId])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
@@ -204,17 +233,18 @@ export function useExpensesHistory(monthsBack = 6, endMonth = getCurrentMonth())
 export function useExpensesRange(startDate = null, endDate = null) {
   const [expenses, setExpenses] = useState([])
   const [loading, setLoading] = useState(true)
+  const { spaceId } = useScope()
 
   const fetch = useCallback(async () => {
     setLoading(true)
-    let query = supabase.from('expenses').select('*')
+    let query = applyScope(supabase.from('expenses').select('*'), spaceId, null)
     if (startDate) query = query.gte('date', startDate)
     if (endDate) query = query.lte('date', endDate)
     const { data, error } = await query.order('date', { ascending: true })
     if (error) console.error('[supabase expenses range]', error.message, error)
     setExpenses(data || [])
     setLoading(false)
-  }, [startDate, endDate])
+  }, [startDate, endDate, spaceId])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
@@ -236,20 +266,19 @@ function dispatchIncomeChanged() {
 export function useIncome(month = getCurrentMonth()) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
+  const { spaceId } = useScope()
 
   const fetch = useCallback(async () => {
     setLoading(true)
     const { start, end } = getMonthRange(month)
-    const { data, error } = await supabase
-      .from('income_entries')
-      .select('*')
+    const { data, error } = await applyScope(supabase.from('income_entries').select('*'), spaceId, null)
       .gte('date', start)
       .lte('date', end)
       .order('date', { ascending: false })
     if (error) console.error('[supabase income_entries]', error.message, error)
     setEntries(data || [])
     setLoading(false)
-  }, [month])
+  }, [month, spaceId])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
@@ -262,9 +291,10 @@ export function useIncome(month = getCurrentMonth()) {
   }, [fetch])
 
   const addIncome = async (entry) => {
-    const { data, error } = await supabase.from('income_entries').insert([entry]).select()
+    const row = inSpace(entry, spaceId)
+    const { data, error } = await supabase.from('income_entries').insert([row]).select()
     if (!error) {
-      setEntries((prev) => [data[0], ...prev])
+      if ((row.shared_profile_id ?? null) === spaceId) setEntries((prev) => [data[0], ...prev])
       dispatchIncomeChanged()
     }
     return { data: data?.[0] ?? null, error }
@@ -295,17 +325,18 @@ export function useIncome(month = getCurrentMonth()) {
 export function useIncomeRange(startDate = null, endDate = null) {
   const [entries, setEntries] = useState([])
   const [loading, setLoading] = useState(true)
+  const { spaceId } = useScope()
 
   const fetch = useCallback(async () => {
     setLoading(true)
-    let query = supabase.from('income_entries').select('*')
+    let query = applyScope(supabase.from('income_entries').select('*'), spaceId, null)
     if (startDate) query = query.gte('date', startDate)
     if (endDate) query = query.lte('date', endDate)
     const { data, error } = await query.order('date', { ascending: true })
     if (error) console.error('[supabase income_entries range]', error.message, error)
     setEntries(data || [])
     setLoading(false)
-  }, [startDate, endDate])
+  }, [startDate, endDate, spaceId])
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
