@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { CheckCircle, Trash2, ChevronLeft } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
@@ -28,12 +28,10 @@ export default function TrackerDetail() {
 
   const today = new Date().toISOString().split('T')[0]
 
-  const activity = useMemo(
-    () => (tracker ? mergeTrackerActivity(tracker, logs, expenses) : null),
-    [tracker, logs, expenses],
-  )
+  // One month of rows: cheap enough to work out on every render.
+  const activity = tracker ? mergeTrackerActivity(tracker, logs, expenses) : null
 
-  const stats = useMemo(() => {
+  const stats = (() => {
     if (!tracker || !activity) {
       return { count: 0, spent: 0, unspent: 0, maxUnits: 0, logDates: new Set() }
     }
@@ -50,7 +48,7 @@ export default function TrackerDetail() {
       logDates: activity.dates,
       expenseCount: summary.expenseCount,
     }
-  }, [tracker, logs, expenses, activity, month, budget, unitCost])
+  })()
 
   if (!tracker || !tracker.enabled) {
     return <Navigate to="/trackers" replace />

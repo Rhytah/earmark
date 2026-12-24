@@ -9,7 +9,7 @@ export async function uploadExpenseReceipt(file, expenseId) {
   } = await supabase.auth.getUser()
   if (authError || !user) throw new Error('Sign in to upload receipts.')
 
-  const safeName = String(file.name || 'receipt').replace(/[^\w.\-]+/g, '_')
+  const safeName = String(file.name || 'receipt').replace(/[^\w.-]+/g, '_')
   const path = `${user.id}/${expenseId}_${Date.now()}_${safeName}`
   const { error } = await supabase.storage.from(BUCKET).upload(path, file)
   if (error) throw error

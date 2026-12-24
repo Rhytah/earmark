@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ExternalLink, FileSpreadsheet, RefreshCw } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { usePersonalSettings } from '../context/usePersonalSettings'
@@ -37,13 +37,18 @@ export default function ExpenseSheetSync() {
   const [expanded, setExpanded] = useState(() => Boolean(settings.sheet_sync_url?.trim()))
   const [message, setMessage] = useState('')
 
-  useEffect(() => {
+  // When the saved settings change (here or on another device), start the draft over from them.
+  // Done while rendering, not in an effect, so there's no extra render with the stale draft.
+  const savedKey = `${settings.sheet_sync_enabled}|${settings.sheet_sync_url}|${settings.sheet_sync_interval_seconds}`
+  const [draftFor, setDraftFor] = useState(savedKey)
+  if (draftFor !== savedKey) {
+    setDraftFor(savedKey)
     setDraft({
       sheet_sync_enabled: settings.sheet_sync_enabled,
       sheet_sync_url: settings.sheet_sync_url,
       sheet_sync_interval_seconds: settings.sheet_sync_interval_seconds,
     })
-  }, [settings.sheet_sync_enabled, settings.sheet_sync_url, settings.sheet_sync_interval_seconds])
+  }
 
   const persist = async (nextDraft = draft) => {
     setSaving(true)

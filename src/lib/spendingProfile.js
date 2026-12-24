@@ -214,7 +214,7 @@ function rollingCategoryTrends(byMonthCategory, months) {
   return trends.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
 }
 
-function buildActionTips({ categoryMeta, byCategory, monthCount, budgetAdherence, unmappedCategories }) {
+function buildActionTips({ budgetAdherence, unmappedCategories }) {
   const tips = []
 
   for (const row of budgetAdherence.filter((r) => r.status === 'over')) {

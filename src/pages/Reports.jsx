@@ -5,7 +5,7 @@ import { Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis } from 'rec
 import { useAppSettings } from '../context/useAppSettings'
 import { useExpensesRange, useIncomeRange, useInvestmentsRange, useSavingsSnapshot } from '../lib/hooks'
 import { fmt, getCurrentMonth } from '../lib/constants'
-import { addMonths, buildReportsData, monthLabel } from '../lib/reportsBuilder'
+import { buildReportsData, monthLabel } from '../lib/reportsBuilder'
 import EarningsForecastGuide from '../components/EarningsForecastGuide'
 import MonthReviewCard from '../components/MonthReviewCard'
 import CategoryDonut from '../components/CategoryDonut'
