@@ -40,10 +40,18 @@ function Change({ pct }) {
   )
 }
 
-/** Dashboard: where the money goes, what you buy most, and your habits — in plain words. */
-export default function SpendingInsightsCard({ insights, loading, showWhere = true }) {
-  const [tab, setTab] = useState(showWhere ? 'where' : 'buy')
+/**
+ * Where the money goes, what you buy most, and your habits — in plain words.
+ * `embedded`: render just one tab's content (`tab`) inside someone else's card.
+ */
+export default function SpendingInsightsCard({ insights, loading, showWhere = true, embedded = false, tab: tabProp }) {
+  const [ownTab, setTab] = useState(showWhere ? 'where' : 'buy')
+  const tab = embedded ? tabProp : ownTab
 
+  if (embedded && loading) return <Spinner />
+  if (embedded && !insights?.hasData) {
+    return <p className="insights-empty">Log a few expenses this month and this fills in.</p>
+  }
   if (loading) {
     return (
       <Card className="insights-card">
@@ -59,39 +67,8 @@ export default function SpendingInsightsCard({ insights, loading, showWhere = tr
   const maxCat = top?.amount || 1
   const maxItem = items[0]?.amount || 1
 
-  return (
-    <Card className="insights-card">
-      <div className="insights-head">
-        <div>
-          <SectionTitle style={{ marginBottom: 2 }}>Your spending</SectionTitle>
-          {top && (
-            <p className="insights-lede">
-              Most of your money goes to <strong style={{ color: top.color || 'var(--text)' }}>{top.category}</strong>,{' '}
-              {top.pct}% of UGX {short(total)}.
-            </p>
-          )}
-        </div>
-      </div>
-
-      <div className="insights-tabs" role="tablist" aria-label="Spending insights">
-        {[
-          showWhere && ['where', 'Where it goes'],
-          ['buy', 'What you buy'],
-          ['habits', `Habits${habits.length ? ` (${habits.length})` : ''}`],
-        ].filter(Boolean).map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? 'active' : ''}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
+  const body = (
+    <>
       {tab === 'where' && (
         <div className="insights-list">
           {categories.slice(0, 6).map((c) => (
@@ -168,7 +145,7 @@ export default function SpendingInsightsCard({ insights, loading, showWhere = tr
           ) : (
             habits.map((h) => {
               const Icon = ICONS[h.icon] || Gauge
-              const body = (
+              const content = (
                 <>
                   <span className="insight-habit-icon" style={{ color: TONE[h.tone], background: `color-mix(in srgb, ${TONE[h.tone]} 14%, transparent)` }}>
                     <Icon size={16} aria-hidden />
@@ -182,17 +159,55 @@ export default function SpendingInsightsCard({ insights, loading, showWhere = tr
               )
               return h.to ? (
                 <Link key={h.id} to={expensesLink(month, h.to)} className="insight-habit">
-                  {body}
+                  {content}
                 </Link>
               ) : (
                 <div key={h.id} className="insight-habit">
-                  {body}
+                  {content}
                 </div>
               )
             })
           )}
         </div>
       )}
+    </>
+  )
+
+  if (embedded) return body
+  return (
+    <Card className="insights-card">
+      <div className="insights-head">
+        <div>
+          <SectionTitle style={{ marginBottom: 2 }}>Your spending</SectionTitle>
+          {top && (
+            <p className="insights-lede">
+              Most of your money goes to <strong style={{ color: top.color || 'var(--text)' }}>{top.category}</strong>,{' '}
+              {top.pct}% of UGX {short(total)}.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="insights-tabs" role="tablist" aria-label="Spending insights">
+        {[
+          showWhere && ['where', 'Where it goes'],
+          ['buy', 'What you buy'],
+          ['habits', `Habits${habits.length ? ` (${habits.length})` : ''}`],
+        ].filter(Boolean).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? 'active' : ''}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {body}
     </Card>
   )
 }

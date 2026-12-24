@@ -5940,32 +5940,40 @@ a.insight-habit:hover {
   color: var(--muted);
   margin-top: var(--space-1);
 }
+.dashboard-hero-mood {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin: var(--space-1) 0 var(--space-4);
+  max-width: 60ch;
+}
+/* Income · Spent · Invested: one quiet row of links under a divider. */
 .dashboard-hero-stats {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  margin: var(--space-4) calc(var(--space-2) * -1) calc(var(--space-2) * -1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
 }
 .dashboard-hero-stat {
   display: flex;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  padding: var(--space-3);
+  padding: var(--space-2);
   border-radius: var(--radius-sm);
-  background: var(--surface-solid);
-  border: 1px solid var(--border);
   color: var(--text);
   text-decoration: none;
-  transition: transform 0.18s var(--ease), border-color 0.18s var(--ease);
+  transition: background 0.15s var(--ease);
 }
-.dashboard-hero-stat:hover { transform: translateY(-2px); border-color: var(--border2); }
-.dashboard-hero-stat > span:first-child {
+.dashboard-hero-stat:hover { background: var(--surface-hover); }
+.dashboard-hero-stat > span {
   font-size: var(--text-2xs);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dashboard-hero-stat strong {
   font-size: var(--text-md);
@@ -5975,7 +5983,6 @@ a.insight-habit:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.dashboard-hero-stat small { font-size: var(--text-2xs); color: var(--muted); }
 
 /* A small win, celebrated */
 .dashboard-win {
@@ -6165,6 +6172,13 @@ a.insight-habit:hover {
   background: var(--surface-solid);
   border: 1px solid var(--border);
 }
+.dashboard-hero .dashboard-allowances {
+  margin: 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border);
+  gap: var(--space-5);
+}
+.dashboard-hero .dashboard-allowance { padding: 0; border: 0; background: none; }
 .dashboard-allowance-label { font-size: var(--text-sm); font-weight: 600; color: var(--muted); }
 .dashboard-allowance strong {
   font-size: var(--text-lg);
@@ -6319,10 +6333,10 @@ a.insight-habit:hover {
   .dashboard-quick-actions { gap: var(--space-1); }
   .dashboard-quick-action { padding: var(--space-3) var(--space-1); font-size: var(--text-2xs); }
   .dashboard-quick-icon { width: 2.6rem; height: 2.6rem; border-radius: var(--radius); }
-  .dashboard-hero-stat { padding: var(--space-2) var(--space-3); }
   .breakdown-row { grid-template-columns: 2rem minmax(0, 1fr) 3rem 2.5rem auto; column-gap: var(--space-2); }
   .dashboard-allowance { padding: var(--space-3); }
   .dashboard-hero-stat strong { font-size: var(--text-sm); }
+  .dashboard-hero .dashboard-allowances { gap: var(--space-4); }
   /* Touch: no hover lift, a press instead. */
   .dashboard-hero-stat:hover,
   .dashboard-quick-action:hover,
@@ -6426,3 +6440,51 @@ a.insight-habit:hover {
 
 /* Ease between palettes instead of snapping. */
 body { transition: background-color 0.3s var(--ease), color 0.3s var(--ease); }
+
+/* Dashboard sections: a quiet heading, then its cards with even spacing. */
+.dashboard-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-bottom: var(--space-6);
+}
+/* Cards inside a section set their own bottom margins inline; the section's gap wins. */
+.dashboard-group > * { margin: 0 !important; }
+.dashboard-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: 0 var(--space-1);
+}
+.dashboard-heading h2,
+.dashboard-attention::before {
+  font-size: var(--text-lg);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--text);
+}
+.dashboard-heading .inline-link { font-size: var(--text-sm); }
+/* The attention group's heading comes from CSS so the group can vanish when empty. */
+.dashboard-attention::before {
+  content: 'Needs your attention';
+  padding: 0 var(--space-1);
+}
+.dashboard-attention:empty { display: none; }
+.dashboard-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.dashboard-icon-btn:hover { color: var(--text); border-color: var(--accent); }
+.dashboard-budget-toggle { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.dashboard-budget-toggle button { white-space: nowrap; }
+.dashboard-quick-actions { margin-bottom: var(--space-6); }
+.dashboard-hero { margin-bottom: var(--space-3); }
+.dashboard-win { margin-bottom: var(--space-3); }

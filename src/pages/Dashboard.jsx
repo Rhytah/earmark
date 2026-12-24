@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
-import { Camera, PieChart, Plus, Wallet, X } from 'lucide-react'
+import { BarChart3, Camera, List, PieChart, Plus, Wallet, X } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
@@ -292,6 +292,7 @@ export default function Dashboard() {
   }, [expenses, monthlyIncome, budget, transactions, settings.investments_category])
 
   const [budgetView, setBudgetView] = useState('list')
+  const [spendTab, setSpendTab] = useState('budget')
   const [showAllCategories, setShowAllCategories] = useState(false)
   // Most urgent first: over budget, then closest to the limit, then biggest spend.
   const sortedCategories = useMemo(() => {
@@ -310,6 +311,7 @@ export default function Dashboard() {
   // Stat tiles are narrow on phones; use 3.45M-style amounts there.
   const money = (n) => (isNarrow ? compactFmt.format(n) : fmt(n))
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
+  const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleString(undefined, { month: 'long' })
   const allowance = useMemo(
     () => (loading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses })),
     [loading, month, monthlyIncome, remaining, expenses],
@@ -382,52 +384,44 @@ export default function Dashboard() {
             {greetingFor()}
             {firstName ? `, ${firstName}` : ''} <span className="wave" aria-hidden>👋</span>
           </h1>
-          <p className="page-subtitle">
-            {mood.emoji} {mood.text}
-          </p>
         </div>
         <div className="page-header-actions">
           <MonthPicker value={month} onChange={setMonth} />
         </div>
       </header>
 
+      {/* 1 · Overview: how the month is going, in one card. */}
       <Card className="dashboard-hero">
-        <div className="dashboard-hero-main">
-          <div className="dashboard-hero-label">{remaining < 0 ? 'Over your income by' : 'Left to spend'}</div>
-          <div
-            className="dashboard-hero-amount"
-            style={{ color: remaining < 0 ? 'var(--red)' : 'var(--green)' }}
-          >
-            UGX {fmt(Math.abs(animatedRemaining))}
-          </div>
+        <div className="dashboard-hero-label">{remaining < 0 ? 'Over your income by' : 'Left to spend'}</div>
+        <div className="dashboard-hero-amount" style={{ color: remaining < 0 ? 'var(--red)' : 'var(--green)' }}>
+          UGX {fmt(Math.abs(animatedRemaining))}
         </div>
+        <p className="dashboard-hero-mood">
+          <span aria-hidden>{mood.emoji}</span> {mood.text}
+        </p>
         {monthlyIncome > 0 && <UsageBar pct={usedPct} used={incomeUsed} income={monthlyIncome} money={money} />}
+        {allowance && <AllowanceTiles allowance={allowance} money={money} />}
         <div className="dashboard-hero-stats">
           <Link to="/income" className="dashboard-hero-stat">
-            <span>Income</span>
-            <strong>UGX {money(income.hasLogged ? income.logged : income.total)}</strong>
-            <small>{income.hasLogged ? 'logged' : 'expected'}</small>
+            <span>Income {income.hasLogged ? '' : '(expected)'}</span>
+            <strong>{money(income.hasLogged ? income.logged : income.total)}</strong>
           </Link>
           <Link to="/expenses" className="dashboard-hero-stat">
-            <span>Spent</span>
-            <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>
-              UGX {money(totalSpend)}
-            </strong>
-            <small>{expenses.length} expense{expenses.length === 1 ? '' : 's'}</small>
+            <span>
+              Spent · {expenses.length} item{expenses.length === 1 ? '' : 's'}
+            </span>
+            <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>{money(totalSpend)}</strong>
           </Link>
           {!activeSpaceId && (
             <Link to="/investments" className="dashboard-hero-stat">
               <span>Invested</span>
-              <strong style={{ color: 'var(--accent)' }}>UGX {money(investedThisMonth)}</strong>
-              <small>this month</small>
+              <strong>{money(investedThisMonth)}</strong>
             </Link>
           )}
         </div>
       </Card>
 
       {showWin && <WinCard win={win} onDismiss={dismissWin} />}
-
-      {allowance && <AllowanceTiles allowance={allowance} money={money} />}
 
       <div className="dashboard-quick-actions">
         <Link to="/expenses?add=1" className="dashboard-quick-action" style={{ '--qa': 'var(--accent)' }}>
@@ -448,36 +442,61 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      {/* Things to act on — each hides itself when there is nothing to do. */}
-      <TrackReminderBanner />
-      {activeSpace && <SettleUpCard profile={activeSpace} compact />}
-      <UpcomingBillsCard />
-      {month === getCurrentMonth() && new Date().getDate() <= 7 && (
-        <MonthReviewCard month={previousMonth(month)} compact />
-      )}
+      {/* 2 · Needs your attention. Each card hides itself when there is nothing
+          to do, and the whole group (with its heading) disappears when empty. */}
+      <section className="dashboard-group dashboard-attention" aria-label="Needs your attention">
+        <TrackReminderBanner />
+        {activeSpace && <SettleUpCard profile={activeSpace} compact />}
+        <UpcomingBillsCard />
+        {month === getCurrentMonth() && new Date().getDate() <= 7 && (
+          <MonthReviewCard month={previousMonth(month)} compact />
+        )}
+      </section>
 
-      {topGoal && <TopGoalCard goal={topGoal.goal} progress={topGoal.progress} money={money} />}
-
+      {/* 3 · Where the money went this month. */}
+      <section className="dashboard-group">
+        <div className="dashboard-heading">
+          <h2>{monthLabel} spending</h2>
+          <Link to={`/expenses?month=${month}`} className="inline-link">All expenses</Link>
+        </div>
       <Card className="dashboard-section">
         <div className="dashboard-budget-head">
-          <SectionTitle>Budget</SectionTitle>
-          {expenses.length > 0 && (
-            <div className="dashboard-budget-toggle" role="tablist" aria-label="Budget view">
-              {[['list', 'List'], ['chart', 'Chart']].map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="tab"
-                  aria-selected={budgetView === id}
-                  className={budgetView === id ? 'active' : ''}
-                  onClick={() => setBudgetView(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <div className="dashboard-budget-toggle" role="tablist" aria-label="Spending view">
+            {[['budget', 'Budget'], ['buy', 'What you buy'], ['habits', 'Habits']].map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={spendTab === id}
+                className={spendTab === id ? 'active' : ''}
+                onClick={() => setSpendTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {spendTab === 'budget' && expenses.length > 0 && (
+            <button
+              type="button"
+              className="dashboard-icon-btn"
+              onClick={() => setBudgetView((v) => (v === 'list' ? 'chart' : 'list'))}
+              aria-label={budgetView === 'list' ? 'Show as chart' : 'Show as list'}
+              title={budgetView === 'list' ? 'Show as chart' : 'Show as list'}
+            >
+              {budgetView === 'list' ? <BarChart3 size={16} /> : <List size={16} />}
+            </button>
           )}
         </div>
+
+        {spendTab !== 'budget' ? (
+          <SpendingInsightsCard
+            insights={spendingInsights}
+            loading={historyLoading && !profileExpenses.length}
+            embedded
+            tab={spendTab}
+          />
+        ) : (
+        <>
 
         {!loading && expenses.length === 0 && (
           <p className="dashboard-note">
@@ -581,11 +600,18 @@ export default function Dashboard() {
             )}
           </div>
         )}
+        </>
+        )}
       </Card>
+      </section>
 
-      <SpendingInsightsCard insights={spendingInsights} loading={historyLoading && !profileExpenses.length} showWhere={false} />
-
-      <SpendingProfileGame profile={spendingProfile} game={spendingGame} compact />
+      {/* 4 · Goals & habits. */}
+      <section className="dashboard-group">
+        <div className="dashboard-heading">
+          <h2>Goals &amp; habits</h2>
+          <Link to="/goals" className="inline-link">All goals</Link>
+        </div>
+        {topGoal && <TopGoalCard goal={topGoal.goal} progress={topGoal.progress} money={money} />}
 
       {trackers.length > 0 && (
         <Card className="dashboard-section">
@@ -653,6 +679,8 @@ export default function Dashboard() {
           )}
         </Card>
       )}
+        <SpendingProfileGame profile={spendingProfile} game={spendingGame} compact />
+      </section>
     </div>
   )
 }
