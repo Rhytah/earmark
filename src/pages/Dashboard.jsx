@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts'
-import { Camera, ChevronRight, PieChart, Plus, Wallet, X } from 'lucide-react'
+import { Camera, PieChart, Plus, Wallet, X } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
 import { firstNameOf } from '../lib/userDisplay'
 import { useCountUp } from '../lib/useCountUp'
 import { celebrateOnce } from '../lib/celebrate'
-import { categoryEmoji } from '../lib/categoryEmoji'
+import { categoryEmoji, DEFAULT_EMOJI } from '../lib/categoryEmoji'
 import { pickDashboardWin } from '../lib/dashboardWins'
+import { pickTopGoal, spendingAllowance } from '../lib/dashboardPace'
+import { listSavingsGoals } from '../lib/savingsGoals'
+import { GOAL_STATUS, goalProgress } from '../lib/savingsProgress'
 import { useExpenses, useIncome, useInvestments, useTrackerLogsBatch, useExpensesHistory } from '../lib/hooks'
 import { budgetLineAmount, fmt, getCurrentMonth } from '../lib/constants'
 import { monthIncomeView } from '../lib/income'
@@ -73,30 +76,80 @@ function monthMood({ month, used, income, remaining }) {
   return { emoji: '⚠️', text: `Spending faster than the month — ${Math.round(usedPct * 100)}% used with ${Math.round((1 - pace) * 100)}% of ${label} to go.` }
 }
 
-function UsageRing({ pct }) {
+const usageColor = (pct) => (pct > 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--green)')
+
+/** One thick bar: share of the month's income used so far. */
+function UsageBar({ pct, used, income, money }) {
   const clamped = Math.max(0, Math.min(100, pct))
-  const r = 42
-  const c = 2 * Math.PI * r
-  const color = pct > 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--green)'
   return (
-    <div className="usage-ring" role="img" aria-label={`${Math.round(pct)}% of income used`}>
-      <svg viewBox="0 0 100 100" width="104" height="104">
-        <circle cx="50" cy="50" r={r} className="usage-ring-track" />
-        <circle
-          cx="50"
-          cy="50"
-          r={r}
-          className="usage-ring-fill"
-          stroke={color}
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - clamped / 100)}
-        />
-      </svg>
-      <div className="usage-ring-label">
-        <strong>{Math.round(pct)}%</strong>
-        <span>used</span>
+    <div className="dashboard-usage">
+      <div
+        className="dashboard-usage-track"
+        role="progressbar"
+        aria-valuenow={Math.round(pct)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Share of income used"
+      >
+        <div className="dashboard-usage-fill" style={{ width: `${clamped}%`, background: usageColor(pct) }} />
+      </div>
+      <div className="dashboard-usage-foot">
+        <span style={{ color: usageColor(pct) }}>{Math.round(pct)}% used</span>
+        <span>
+          UGX {money(used)} of {money(income)}
+        </span>
       </div>
     </div>
+  )
+}
+
+/** "Today" and "This week": what's left of the month spread over the days to go. */
+function AllowanceTiles({ allowance, money }) {
+  const tile = (label, { budget, spent }) => {
+    const over = spent > budget
+    return (
+      <div className="dashboard-allowance">
+        <span className="dashboard-allowance-label">{label}</span>
+        <strong>UGX {money(budget)}</strong>
+        <small style={over ? { color: 'var(--red)' } : undefined}>
+          {over ? `over by ${money(spent - budget)}` : `spent ${money(spent)}`}
+        </small>
+        <ProgressBar value={spent} max={budget || 1} color="var(--accent)" height={6} />
+      </div>
+    )
+  }
+  return (
+    <div className="dashboard-allowances" aria-label="What you can spend">
+      {tile('Today', allowance.day)}
+      {tile('This week', allowance.week)}
+    </div>
+  )
+}
+
+/** The open savings goal closest to done. */
+function TopGoalCard({ goal, progress, money }) {
+  const emoji = categoryEmoji(goal.name)
+  const status = GOAL_STATUS[progress.status]
+  return (
+    <Link to="/goals" className="ui-card dashboard-goal dashboard-section">
+      <div className="dashboard-budget-head">
+        <SectionTitle>Savings goal</SectionTitle>
+        <span className="dashboard-goal-status" style={{ color: status?.color }}>{status?.label}</span>
+      </div>
+      <div className="dashboard-goal-body">
+        <span className="dashboard-goal-emoji" style={{ '--cat': goal.color }} aria-hidden>
+          {emoji === DEFAULT_EMOJI ? '🎯' : emoji}
+        </span>
+        <div className="dashboard-goal-main">
+          <div className="dashboard-goal-name">{goal.name}</div>
+          <div className="dashboard-goal-amount">
+            <strong>UGX {money(progress.saved)}</strong> <span>of {money(goal.target)}</span>
+          </div>
+        </div>
+        <span className="dashboard-goal-pct">{progress.pct}%</span>
+      </div>
+      <ProgressBar value={progress.saved} max={Number(goal.target) || 1} color={goal.color || 'var(--accent)'} height={8} />
+    </Link>
   )
 }
 
@@ -257,6 +310,26 @@ export default function Dashboard() {
   // Stat tiles are narrow on phones; use 3.45M-style amounts there.
   const money = (n) => (isNarrow ? compactFmt.format(n) : fmt(n))
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
+  const allowance = useMemo(
+    () => (loading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses })),
+    [loading, month, monthlyIncome, remaining, expenses],
+  )
+
+  const [goals, setGoals] = useState([])
+  useEffect(() => {
+    let cancelled = false
+    const load = () =>
+      listSavingsGoals(activeSpaceId)
+        .then((rows) => !cancelled && setGoals(rows))
+        .catch(() => !cancelled && setGoals([]))
+    load()
+    window.addEventListener('earmark:goals-changed', load)
+    return () => {
+      cancelled = true
+      window.removeEventListener('earmark:goals-changed', load)
+    }
+  }, [activeSpaceId])
+  const topGoal = useMemo(() => pickTopGoal(goals, (g) => goalProgress(g, g.savings_contributions)), [goals])
 
   // One small win at a time: a month closed in the green, every category under
   // its limit, a no-spend day. Shown until dismissed; the big ones get confetti once.
@@ -319,21 +392,16 @@ export default function Dashboard() {
       </header>
 
       <Card className="dashboard-hero">
-        <div className="dashboard-hero-top">
-          <div className="dashboard-hero-main">
-            <div className="dashboard-hero-label">{remaining < 0 ? 'Over your income by' : 'Left to spend'}</div>
-            <div
-              className="dashboard-hero-amount"
-              style={{ color: remaining < 0 ? 'var(--red)' : 'var(--green)' }}
-            >
-              UGX {fmt(Math.abs(animatedRemaining))}
-            </div>
-            <div className="dashboard-hero-meta">
-              UGX {fmt(incomeUsed)} used of UGX {fmt(monthlyIncome)} income
-            </div>
+        <div className="dashboard-hero-main">
+          <div className="dashboard-hero-label">{remaining < 0 ? 'Over your income by' : 'Left to spend'}</div>
+          <div
+            className="dashboard-hero-amount"
+            style={{ color: remaining < 0 ? 'var(--red)' : 'var(--green)' }}
+          >
+            UGX {fmt(Math.abs(animatedRemaining))}
           </div>
-          <UsageRing pct={usedPct} />
         </div>
+        {monthlyIncome > 0 && <UsageBar pct={usedPct} used={incomeUsed} income={monthlyIncome} money={money} />}
         <div className="dashboard-hero-stats">
           <Link to="/income" className="dashboard-hero-stat">
             <span>Income</span>
@@ -358,6 +426,8 @@ export default function Dashboard() {
       </Card>
 
       {showWin && <WinCard win={win} onDismiss={dismissWin} />}
+
+      {allowance && <AllowanceTiles allowance={allowance} money={money} />}
 
       <div className="dashboard-quick-actions">
         <Link to="/expenses?add=1" className="dashboard-quick-action" style={{ '--qa': 'var(--accent)' }}>
@@ -385,6 +455,8 @@ export default function Dashboard() {
       {month === getCurrentMonth() && new Date().getDate() <= 7 && (
         <MonthReviewCard month={previousMonth(month)} compact />
       )}
+
+      {topGoal && <TopGoalCard goal={topGoal.goal} progress={topGoal.progress} money={money} />}
 
       <Card className="dashboard-section">
         <div className="dashboard-budget-head">
@@ -475,33 +547,30 @@ export default function Dashboard() {
                   to={unbudgeted ? `/expenses?month=${month}` : `/expenses?category=${encodeURIComponent(cat.category)}&month=${month}`}
                   title={`See ${cat.category} expenses`}
                 >
-                  <div className="breakdown-row-head">
-                    <div className="breakdown-row-name">
-                      <span className="breakdown-row-emoji" style={{ '--cat': cat.color }} aria-hidden>
-                        {categoryEmoji(cat.category, cat)}
-                      </span>
-                      <span className="breakdown-row-label">{cat.category}</span>
-                      {unbudgeted && <Badge color="var(--amber)">not budgeted</Badge>}
-                    </div>
-                    <div className="breakdown-row-amount">
-                      <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{fmt(cat.actual)}</strong>
-                      {!unbudgeted && <span> / {fmt(cat.amount)}</span>}
-                      {!unbudgeted && (
-                        <span className="breakdown-row-pct" style={{ color: over ? 'var(--red)' : 'var(--muted)' }}>
-                          {cat.pct}%
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <ProgressBar
-                    value={unbudgeted ? 1 : cat.actual}
-                    max={unbudgeted ? 1 : cat.amount}
-                    color={unbudgeted ? 'var(--amber)' : over ? 'var(--red)' : cat.color}
-                  />
+                  <span className="breakdown-row-emoji" style={{ '--cat': cat.color }} aria-hidden>
+                    {categoryEmoji(cat.category, cat)}
+                  </span>
+                  <span className="breakdown-row-label">
+                    {cat.category}
+                    {unbudgeted && <Badge color="var(--amber)">not budgeted</Badge>}
+                  </span>
+                  <span className="breakdown-row-bar">
+                    <ProgressBar
+                      value={unbudgeted ? 1 : cat.actual}
+                      max={unbudgeted ? 1 : cat.amount}
+                      color={unbudgeted ? 'var(--amber)' : over ? 'var(--red)' : cat.color}
+                    />
+                  </span>
+                  <span className="breakdown-row-pct" style={{ color: over ? 'var(--red)' : 'var(--muted)' }}>
+                    {unbudgeted ? '' : `${cat.pct}%`}
+                  </span>
+                  <span className="breakdown-row-amount">
+                    <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{money(cat.actual)}</strong>
+                    {!unbudgeted && <small>of {money(cat.amount)}</small>}
+                  </span>
                   {cat.fromInvestments > 0 && (
-                    <div className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</div>
+                    <span className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</span>
                   )}
-                  <ChevronRight size={14} className="breakdown-row-chevron" aria-hidden />
                 </Link>
               )
             })}

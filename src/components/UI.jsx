@@ -83,9 +83,9 @@ export function Btn({ children, onClick, variant = 'primary', size = 'md', style
   }
   const variants = {
     primary: {
-      background: 'linear-gradient(165deg, #7ba3ff 0%, var(--accent) 100%)',
-      color: '#fff',
-      boxShadow: '0 4px 14px rgba(107, 147, 255, 0.35)',
+      background: 'linear-gradient(165deg, var(--accent-hi) 0%, var(--accent) 100%)',
+      color: 'var(--on-accent)',
+      boxShadow: '0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent)',
     },
     danger: { background: 'var(--red)', color: '#fff' },
     ghost: {

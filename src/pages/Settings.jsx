@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog } from 'lucide-react'
+import { Plus, Trash2, RotateCcw, RefreshCw, Wallet, PieChart, Activity, FileSpreadsheet, UserCog, Palette } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { usePersonalSettings } from '../context/usePersonalSettings'
 import { DEFAULT_APP_SETTINGS, fmt } from '../lib/constants'
@@ -16,6 +16,7 @@ import DeleteAccountCard from '../components/DeleteAccountCard'
 import SheetTemplateGallery from '../components/SheetTemplateGallery'
 import SmsAutomationSettings from '../components/SmsAutomationSettings'
 import CurrencySettings from '../components/CurrencySettings'
+import ThemePicker from '../components/ThemePicker'
 import { useToast } from '../context/toastContext'
 
 const SETTINGS_TABS = [
@@ -23,6 +24,7 @@ const SETTINGS_TABS = [
   { id: 'budget', label: 'Budget', icon: PieChart },
   { id: 'trackers', label: 'Trackers & reminders', icon: Activity },
   { id: 'sync', label: 'Sheet sync', icon: FileSpreadsheet },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'account', label: 'Account', icon: UserCog },
 ]
 const TAB_IDS = SETTINGS_TABS.map((t) => t.id)
@@ -903,6 +905,8 @@ export default function Settings() {
           </Btn>
         </div>
       </div>
+
+      {tab === 'appearance' && <ThemePicker />}
 
       {tab === 'account' && <DeleteAccountCard />}
     </div>

@@ -36,6 +36,14 @@
     <link rel="apple-touch-startup-image" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/splash/apple-splash-2048x1536.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" href="/splash/apple-splash-1488x2266.png" />
     <link rel="apple-touch-startup-image" media="(device-width: 744px) and (device-height: 1133px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape)" href="/splash/apple-splash-2266x1488.png" />
+    <!-- Apply the saved light/dark mode and colour palette before first paint (no flash of the default). -->
+    <script>
+      try {
+        var m = localStorage.getItem('theme'), p = localStorage.getItem('palette'), r = document.documentElement
+        if (m === 'light' || m === 'dark') r.setAttribute('data-theme', m)
+        if (p && p !== 'midnight') r.setAttribute('data-palette', p)
+      } catch (e) {}
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

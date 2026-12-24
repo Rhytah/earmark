@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthProvider'
 import { SettingsProvider } from './context/SettingsProvider'
@@ -37,13 +37,10 @@ import WelcomeTips from './components/WelcomeTips'
 import { isNativeApp } from './lib/native'
 import { hideSplash, markWelcomeSeen, welcomeSeen } from './lib/splash'
 
+import { ThemeContext } from './context/themeContext'
+import { applyTheme, resolveInitialMode, resolveInitialPalette } from './lib/themes'
 import './index.css'
 
-function resolveInitialTheme() {
-  const saved = localStorage.getItem('theme')
-  if (saved === 'light' || saved === 'dark') return saved
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
 
 function GoogleSheetSyncRunner() {
   useGoogleSheetSync()
@@ -134,21 +131,26 @@ function AppRoutes({ theme, onToggleTheme }) {
 }
 
 export default function App() {
-  const [theme, setTheme] = useState(resolveInitialTheme)
+  const [theme, setTheme] = useState(resolveInitialMode)
+  const [palette, setPalette] = useState(resolveInitialPalette)
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme)
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0c0c12' : '#f4f6fb')
-    localStorage.setItem('theme', theme)
-  }, [theme])
+    applyTheme(theme, palette)
+  }, [theme, palette])
 
-  const toggleTheme = () => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))
+  const toggleTheme = useCallback(() => setTheme((t) => (t === 'dark' ? 'light' : 'dark')), [])
+  const themeValue = useMemo(
+    () => ({ mode: theme, palette, setMode: setTheme, setPalette, toggleMode: toggleTheme }),
+    [theme, palette, toggleTheme],
+  )
 
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes theme={theme} onToggleTheme={toggleTheme} />
-      </AuthProvider>
-    </BrowserRouter>
+    <ThemeContext.Provider value={themeValue}>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRoutes theme={theme} onToggleTheme={toggleTheme} />
+        </AuthProvider>
+      </BrowserRouter>
+    </ThemeContext.Provider>
   )
 }
