@@ -6017,3 +6017,71 @@ a.insight-habit:hover {
   color: var(--accent);
   cursor: pointer;
 }
+
+/* Investments: portfolio-first layout */
+.inv-tabs { margin: 0 0 1rem; }
+.inv-hero { padding: 1.25rem 1.25rem 1rem; }
+.inv-hero-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.inv-hero-amount { font-size: clamp(1.8rem, 6vw, 2.4rem); font-weight: 800; letter-spacing: -0.02em; margin: 4px 0 6px; }
+.inv-growth { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; }
+.inv-hero-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.inv-hero-stats div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.inv-hero-stats span { font-size: 11px; color: var(--muted); font-weight: 600; }
+.inv-hero-stats strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-hero-stats small { font-size: 11px; color: var(--muted); }
+.inv-hero-note { margin: 12px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+.inv-holdings { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.inv-holding { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.inv-holding-main {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  padding: 1rem; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.inv-holding-main:hover { background: var(--surface2); }
+.inv-holding-top { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+.inv-holding-name { font-weight: 700; font-size: 14px; }
+.inv-holding-value { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.01em; }
+.inv-holding-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.inv-holding-asof { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--muted); }
+.inv-holding-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 0; border-top: 1px solid var(--border); background: none; padding: 10px;
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.inv-holding-add:hover { background: var(--accent-dim); }
+.inv-activity-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 0.75rem; }
+.inv-activity-filter { width: auto; min-width: 180px; }
+.inv-month-summary { font-size: 13px; color: var(--muted); line-height: 1.6; margin: 0 0 1rem; }
+.inv-month-summary strong { color: var(--text); }
+.inv-day { font-size: 12px; font-weight: 700; color: var(--muted); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 8px; }
+.inv-policy { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 0; }
+.inv-start { text-align: center; padding: 2rem 1.25rem; }
+.inv-start-icon { font-size: 2.2rem; }
+.inv-start h2 { font-size: 1.2rem; margin: 8px 0 6px; }
+.inv-start p { color: var(--muted); font-size: 13.5px; line-height: 1.55; max-width: 420px; margin: 0 auto; }
+.inv-start-actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin: 1.25rem 0 0.75rem; }
+.inv-start .inv-start-hint { font-size: 12px; }
+.inv-field { display: flex; flex-direction: column; gap: 6px; }
+.inv-field-label { font-size: 12px; color: var(--muted); font-weight: 600; }
+.inv-field-hint { font-size: 12px; color: var(--muted); }
+.inv-kind-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.inv-kind {
+  border: 1px solid var(--border2); background: var(--surface2); color: var(--text);
+  border-radius: var(--radius-sm); padding: 8px 6px; font: inherit; font-size: 12px; font-weight: 600;
+  cursor: pointer; line-height: 1.25;
+}
+.inv-kind.active {
+  border-color: var(--kind, var(--accent));
+  background: color-mix(in srgb, var(--kind, var(--accent)) 14%, transparent);
+  color: var(--kind, var(--accent));
+}
+.inv-name-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 420px) {
+  .inv-kind-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
