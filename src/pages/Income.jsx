@@ -6,6 +6,8 @@ import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
 import { useIncome } from '../lib/hooks'
 import SpaceSelect from '../components/SpaceSelect'
+import AmountField from '../components/AmountField'
+import { HOME_CURRENCY, originalLabel, toStoredAmount } from '../lib/currency'
 import { useToast } from '../context/toastContext'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { incomeSourceOptions, monthIncomeView } from '../lib/income'
@@ -41,7 +43,9 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
           source: knownSource ? initial.source : 'Other',
           customSource: knownSource ? '' : initial.source,
           description: initial.description ?? '',
-          amount: String(initial.amount ?? ''),
+          amount: String((initial.currency ?? HOME_CURRENCY) !== HOME_CURRENCY ? initial.original_amount : initial.amount ?? ''),
+          currency: initial.currency ?? HOME_CURRENCY,
+          rate: initial.fx_rate != null ? String(initial.fx_rate) : '',
           payment_method: initial.payment_method,
           shared_profile_id: initial.shared_profile_id ?? null,
         }
@@ -51,6 +55,8 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
           customSource: '',
           description: '',
           amount: '',
+          currency: HOME_CURRENCY,
+          rate: '',
           payment_method: paymentMethods[0] ?? 'Bank transfer',
           shared_profile_id: activeSpaceId,
         },
@@ -63,11 +69,16 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
   const handleSubmit = async () => {
-    const amount = Number(form.amount)
-    if (!amount || amount <= 0) {
+    const typed = Number(form.amount)
+    if (!typed || typed <= 0) {
       setError('Enter a valid amount')
       return
     }
+    if (form.currency !== HOME_CURRENCY && !(Number(form.rate) > 0)) {
+      setError(`Enter the ${form.currency} rate`)
+      return
+    }
+    const money = toStoredAmount(typed, form.currency, form.rate)
     const source =
       form.source === 'Other' ? form.customSource.trim() || 'Other' : form.source
     if (!source) {
@@ -84,7 +95,7 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
       date: form.date,
       source,
       description: form.description.trim(),
-      amount,
+      ...money,
       payment_method: form.payment_method,
     }
     if (canChooseSpace) fields.shared_profile_id = form.shared_profile_id
@@ -138,10 +149,10 @@ function AddIncomeForm({ onAdd, onUpdate, initial = null, onClose, sources, paym
               onChange={(e) => set('description', e.target.value)}
             />,
           )}
-          {field(
-            'Amount (UGX)',
-            <input type="number" min={0} placeholder="0" value={form.amount} onChange={(e) => set('amount', e.target.value)} />,
-          )}
+          <AmountField
+            value={{ amount: form.amount, currency: form.currency, rate: form.rate }}
+            onChange={(v) => setForm((f) => ({ ...f, ...v }))}
+          />
           {field(
             'Received via',
             <select value={form.payment_method} onChange={(e) => set('payment_method', e.target.value)}>
@@ -184,7 +195,9 @@ function IncomeRow({ entry, color, onDelete, onEdit, deleting, author }) {
           </div>
           <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 1 }}>
             {entry.source} · {entry.payment_method}
+            {originalLabel(entry) && <> · {originalLabel(entry)}</>}
             {author && <> · <span className="entry-author">{author}</span></>}
+            {entry._pending && <> · <span className="entry-pending">Waiting to sync</span></>}
           </div>
         </button>
       </div>
@@ -262,6 +275,9 @@ export default function Income() {
             source: entry.source,
             description: entry.description ?? '',
             amount: entry.amount,
+            currency: entry.currency ?? HOME_CURRENCY,
+            original_amount: entry.original_amount ?? null,
+            fx_rate: entry.fx_rate ?? null,
             payment_method: entry.payment_method,
             shared_profile_id: entry.shared_profile_id ?? null,
           })

@@ -1,5 +1,9 @@
 import { supabase } from './supabase'
 import { getAppUrl } from './appUrl'
+import { edgeFunctionErrorMessage } from './edgeFunctionErrors'
+import { inviteTokenFromUrl } from './inviteLinks'
+
+export { inviteTokenFromUrl }
 
 /**
  * Shared (collaborative) profiles: spaces several people keep expenses and income in.
@@ -16,7 +20,7 @@ function fail(error, fallback) {
 export async function listSharedProfiles() {
   const { data, error } = await supabase
     .from('shared_profiles')
-    .select('id, name, created_by, created_at, shared_profile_members(user_id, role)')
+    .select('id, name, budget, created_by, created_at, shared_profile_members(user_id, role)')
     .order('created_at', { ascending: true })
   if (error) throw fail(error, 'Could not load shared profiles')
   return data || []
@@ -37,6 +41,12 @@ export async function renameSharedProfile(profileId, name) {
 export async function deleteSharedProfile(profileId) {
   const { error } = await supabase.from('shared_profiles').delete().eq('id', profileId)
   if (error) throw fail(error, 'Could not delete it')
+}
+
+/** Any member can edit the shared budget. Empty list = members' own budgets. */
+export async function saveSharedBudget(profileId, budget) {
+  const { error } = await supabase.from('shared_profiles').update({ budget }).eq('id', profileId)
+  if (error) throw fail(error, 'Could not save the shared budget')
 }
 
 export async function listMembers(profileId) {
@@ -75,6 +85,16 @@ export async function createInvite(profileId, email = null) {
   })
   if (error) throw fail(error, 'Could not create the invite')
   return data
+}
+
+/**
+ * Ask the server to email an invite. Returns { sent: true } or
+ * { sent: false, reason: 'not_configured' } when no email service is set up.
+ */
+export async function emailInvite(inviteId) {
+  const { data, error } = await supabase.functions.invoke('send-invite-email', { body: { invite_id: inviteId } })
+  if (error) throw new Error(await edgeFunctionErrorMessage(error, data, 'Could not send the email'))
+  return data ?? { sent: false }
 }
 
 export async function cancelInvite(inviteId) {
@@ -133,23 +153,28 @@ export async function importIntoProfile(profileId, { mode, kinds, from = null, t
 
 // ── Invite links ────────────────────────────────────────────────────────────
 
+/** https://…/invite/TOKEN: opens the iOS/Android app when installed (app links), else the website. */
 export function inviteLink(token) {
   const base = getAppUrl() || window.location.origin
-  return `${base}/?invite=${encodeURIComponent(token)}`
+  return `${base}/invite/${encodeURIComponent(token)}`
 }
 
-/**
- * Invite links open the app at /?invite=TOKEN, maybe before the person has an account.
- * Keep the token until they're signed in, then the app offers to join.
- */
+/** Remember a token until the person is signed in, then the app offers to join. */
+export function storePendingInvite(token) {
+  localStorage.setItem(PENDING_INVITE_KEY, token)
+  window.dispatchEvent(new CustomEvent('earmark:invite-captured'))
+}
+
+/** Invite links can open the website before the person has an account: keep the token. */
 export function captureInviteFromUrl() {
   if (typeof window === 'undefined') return
+  const token = inviteTokenFromUrl(window.location.href)
+  if (!token) return
+  storePendingInvite(token)
   const url = new URL(window.location.href)
-  const token = url.searchParams.get('invite')
-  if (!token || !/^[a-f0-9]{32,128}$/i.test(token)) return
-  localStorage.setItem(PENDING_INVITE_KEY, token)
   url.searchParams.delete('invite')
-  window.history.replaceState({}, document.title, url.pathname + url.search + url.hash)
+  const path = url.pathname.startsWith('/invite/') ? '/' : url.pathname
+  window.history.replaceState({}, document.title, path + url.search + url.hash)
 }
 
 export function pendingInviteToken() {
@@ -175,4 +200,68 @@ export function importSummary({ expenses, income, skippedSheet }) {
   let msg = parts.length ? `Brought in ${parts.join(' and ')}` : 'Nothing new to bring in'
   if (skippedSheet) msg += ` · ${skippedSheet} Google Sheet row${skippedSheet === 1 ? '' : 's'} skipped (copy those instead)`
   return msg
+}
+
+// ── Splitting and settling up ───────────────────────────────────────────────
+
+/** [{ user_id, paid, share, sent, received, net }]: net > 0 is owed, net < 0 owes. */
+export async function getBalances(profileId) {
+  const { data, error } = await supabase.rpc('shared_profile_balances', { p_profile: profileId })
+  if (error) throw fail(error, 'Could not load balances')
+  return (data || []).map((r) => ({ ...r, net: Number(r.net) }))
+}
+
+/** Names for people in balances, including anyone who has left. */
+export async function getPeople(profileId, userIds) {
+  if (!userIds.length) return []
+  const { data, error } = await supabase.rpc('shared_profile_people', { p_profile: profileId, p_users: userIds })
+  if (error) throw fail(error, 'Could not load names')
+  return data || []
+}
+
+export async function listSettlements(profileId, limit = 20) {
+  const { data, error } = await supabase
+    .from('shared_settlements')
+    .select('*')
+    .eq('profile_id', profileId)
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) throw fail(error, 'Could not load payments')
+  return data || []
+}
+
+export async function recordSettlement(profileId, { from, to, amount, date, note = '' }) {
+  const { error } = await supabase.from('shared_settlements').insert({
+    profile_id: profileId,
+    from_user: from,
+    to_user: to,
+    amount,
+    date: date || undefined,
+    note: note.trim(),
+  })
+  if (error) throw fail(error, 'Could not record the payment')
+}
+
+export async function deleteSettlement(id) {
+  const { error } = await supabase.from('shared_settlements').delete().eq('id', id)
+  if (error) throw fail(error, 'Could not remove the payment')
+}
+
+/** Newest expenses and income in a profile, by when they were logged. */
+export async function recentActivity(profileId, limit = 15) {
+  const cols = 'id, user_id, date, amount, description, created_at'
+  const [exp, inc] = await Promise.all([
+    supabase.from('expenses').select(`${cols}, category`).eq('shared_profile_id', profileId)
+      .order('created_at', { ascending: false }).limit(limit),
+    supabase.from('income_entries').select(`${cols}, source`).eq('shared_profile_id', profileId)
+      .order('created_at', { ascending: false }).limit(limit),
+  ])
+  if (exp.error || inc.error) throw fail(exp.error || inc.error, 'Could not load activity')
+  return [
+    ...(exp.data || []).map((r) => ({ ...r, kind: 'expense' })),
+    ...(inc.data || []).map((r) => ({ ...r, kind: 'income' })),
+  ]
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, limit)
 }

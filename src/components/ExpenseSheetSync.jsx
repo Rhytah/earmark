@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronDown, ExternalLink, FileSpreadsheet, RefreshCw } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import { useAppSettings } from '../context/useAppSettings'
+import { usePersonalSettings } from '../context/usePersonalSettings'
 import { syncExpensesFromSheet } from '../lib/googleSheetSync'
 import SheetTemplateGallery from './SheetTemplateGallery'
 import { Btn, Card } from './UI'
@@ -25,7 +25,7 @@ function formatSyncResult(result) {
 }
 
 export default function ExpenseSheetSync() {
-  const { settings, saveSettings, reload } = useAppSettings()
+  const { settings, saveSettings, reload } = usePersonalSettings()
   const [draft, setDraft] = useState({
     sheet_sync_enabled: settings.sheet_sync_enabled,
     sheet_sync_url: settings.sheet_sync_url,

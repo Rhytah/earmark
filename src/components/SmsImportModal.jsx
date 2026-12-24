@@ -10,6 +10,7 @@ import { useCategoryMemory } from '../lib/categorySuggest'
 import { buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { canReadSmsInbox, isNativeApp } from '../lib/native'
 import AutoImportSettings from './AutoImportSettings'
+import SmsAutomationSettings from './SmsAutomationSettings'
 import SmsSenderPicker from './SmsSenderPicker'
 import { Card, Btn } from './UI'
 
@@ -22,6 +23,7 @@ const KIND_LABEL = { expense: 'Expense', income: 'Income', skip: "Don't import" 
 export default function SmsImportModal({ onClose, onImported }) {
   const { settings } = useAppSettings()
   const { activeSpaceId } = useSpace()
+  const ownAccounts = settings.sms_automation?.own_accounts ?? []
   const toast = useToast()
   const categories = useMemo(() => settings.budget.map((b) => b.category), [settings.budget])
   const paymentMethods = useMemo(
@@ -41,7 +43,7 @@ export default function SmsImportModal({ onClose, onImported }) {
 
   const showPhoneMessages = (messages, { days }) => {
     const opts = { categories, paymentMethods, incomeSources, memory }
-    const txs = parseInboxMessages(messages).filter((tx) => tx.kind !== 'skip')
+    const txs = parseInboxMessages(messages, { ownAccounts }).filter((tx) => tx.kind !== 'skip')
     setText('')
     setRows(txs.map((tx, i) => initialRow(tx, i, opts)))
     if (!txs.length) setErrMsg(`No transactions found from those senders in the last ${days} days.`)
@@ -50,7 +52,7 @@ export default function SmsImportModal({ onClose, onImported }) {
   const applyText = (next) => {
     setText(next)
     const opts = { categories, paymentMethods, incomeSources, memory }
-    setRows(next.trim() ? parseSmsMessages(next).map((tx, i) => initialRow(tx, i, opts)) : [])
+    setRows(next.trim() ? parseSmsMessages(next, { ownAccounts }).map((tx, i) => initialRow(tx, i, opts)) : [])
   }
 
   useEffect(() => {
@@ -166,6 +168,13 @@ export default function SmsImportModal({ onClose, onImported }) {
         </div>
 
         <AutoImportSettings />
+
+        <details className="sms-paste-fallback" style={{ marginBottom: 12 }}>
+          <summary>Your accounts &amp; automatic adding</summary>
+          <div style={{ marginTop: 10 }}>
+            <SmsAutomationSettings />
+          </div>
+        </details>
 
         {canReadSmsInbox && <SmsSenderPicker onMessages={showPhoneMessages} onError={setErrMsg} />}
 

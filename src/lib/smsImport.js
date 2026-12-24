@@ -77,8 +77,8 @@ export async function saveDrafts(drafts, { includeFees = true, fallbackCategory 
     }))
 
   const [expRes, incRes] = await Promise.all([
-    expenses.length ? supabase.from('expenses').insert(expenses) : { error: null },
-    income.length ? supabase.from('income_entries').insert(income) : { error: null },
+    expenses.length ? supabase.from('expenses').insert(expenses).select('id') : { error: null, data: [] },
+    income.length ? supabase.from('income_entries').insert(income).select('id') : { error: null, data: [] },
   ])
   const savedExpenses = expRes.error ? 0 : expenses.length
   const savedIncome = incRes.error ? 0 : income.length
@@ -95,5 +95,25 @@ export async function saveDrafts(drafts, { includeFees = true, fallbackCategory 
     if (incRes.error) parts.push(`income: ${incRes.error.message}`)
     error = new Error(parts.join('; '))
   }
-  return { expenses: savedExpenses, income: savedIncome, error }
+  return {
+    expenses: savedExpenses,
+    income: savedIncome,
+    error,
+    // Row ids, so an automatic add can be undone.
+    ids: {
+      expenses: (expRes.data || []).map((r) => r.id),
+      income: (incRes.data || []).map((r) => r.id),
+    },
+  }
+}
+
+/** Delete rows saveDrafts just made (Undo). */
+export async function undoSavedDrafts(ids) {
+  const [a, b] = await Promise.all([
+    ids.expenses?.length ? supabase.from('expenses').delete().in('id', ids.expenses) : { error: null },
+    ids.income?.length ? supabase.from('income_entries').delete().in('id', ids.income) : { error: null },
+  ])
+  window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
+  window.dispatchEvent(new CustomEvent('earmark:income-changed'))
+  return a.error || b.error || null
 }

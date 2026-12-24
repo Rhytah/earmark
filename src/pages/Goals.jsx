@@ -8,6 +8,7 @@ import { fmt, getCurrentMonth } from '../lib/constants'
 import { buildGoalsView } from '../lib/goalsView'
 import { TX_LABELS, txDisplayAmount } from '../lib/investmentsView'
 import { Badge, Btn, Card, MetricCard, MonthPicker, ProgressBar, SectionTitle, Spinner } from '../components/UI'
+import SavingsGoals from '../components/SavingsGoals'
 
 const GOAL_COLORS = ['var(--accent)', 'var(--purple)', '#f472b6']
 
@@ -247,6 +248,9 @@ export default function Goals() {
           <TabButton active={section === 'investments'} onClick={() => setSection('investments')}>
             Investments
           </TabButton>
+          <TabButton active={section === 'savings'} onClick={() => setSection('savings')}>
+            Savings goals
+          </TabButton>
         </div>
       </Card>
 
@@ -262,7 +266,9 @@ export default function Goals() {
         />
       )}
 
-      {loading ? (
+      {section === 'savings' ? (
+        <SavingsGoals />
+      ) : loading ? (
         <Spinner />
       ) : (
         <>

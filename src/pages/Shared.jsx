@@ -9,6 +9,7 @@ import {
   createInvite,
   createSharedProfile,
   deleteSharedProfile,
+  emailInvite,
   importSummary,
   inviteLink,
   listMembers,
@@ -18,6 +19,9 @@ import {
   renameSharedProfile,
 } from '../lib/sharedProfiles'
 import SharedImportForm from '../components/SharedImportForm'
+import SharedBudgetEditor from '../components/SharedBudgetEditor'
+import SettleUpCard from '../components/SettleUpCard'
+import SharedActivity from '../components/SharedActivity'
 import { Btn, Card, EmptyState, SectionTitle, Spinner } from '../components/UI'
 
 function inviteMessage(profileName, link) {
@@ -41,6 +45,30 @@ async function shareInvite(profileName, token, toast) {
   } catch {
     window.prompt('Copy this invite link', link)
   }
+}
+
+function mailtoInvite(profileName, invite) {
+  const link = inviteLink(invite.token)
+  window.location.href = `mailto:${encodeURIComponent(invite.email)}?subject=${encodeURIComponent(
+    `Join ${profileName} on Earmark`,
+  )}&body=${encodeURIComponent(inviteMessage(profileName, link))}`
+}
+
+/** Email the invite from the server; if email isn't set up, offer the person's own mail app. */
+async function sendInviteEmail(profileName, invite, toast) {
+  try {
+    const result = await emailInvite(invite.id)
+    if (result.sent) {
+      toast(`Invite emailed to ${invite.email}`)
+      return
+    }
+  } catch (err) {
+    toast({ tone: 'error', message: err.message })
+  }
+  toast({
+    message: `Invited ${invite.email}. They'll see it when they sign in to Earmark.`,
+    action: { label: 'Email them', onClick: () => mailtoInvite(profileName, invite) },
+  })
 }
 
 function ProfileDetails({ profile, onChanged }) {
@@ -91,18 +119,7 @@ function ProfileDetails({ profile, onChanged }) {
       const invite = await createInvite(profile.id, clean)
       setEmail('')
       await load()
-      toast({
-        message: `Invited ${invite.email}. They'll see it when they sign in to Earmark.`,
-        action: {
-          label: 'Email them',
-          onClick: () => {
-            const link = inviteLink(invite.token)
-            window.location.href = `mailto:${encodeURIComponent(invite.email)}?subject=${encodeURIComponent(
-              `Join ${profile.name} on Earmark`,
-            )}&body=${encodeURIComponent(inviteMessage(profile.name, link))}`
-          },
-        },
-      })
+      await sendInviteEmail(profile.name, invite, toast)
     })
 
   const inviteByLink = () =>
@@ -224,6 +241,18 @@ function ProfileDetails({ profile, onChanged }) {
                 <strong>{inv.email || 'Invite link'}</strong>
                 <span className="shared-muted">Waiting · expires {format(parseISO(inv.expires_at), 'MMM d')}</span>
               </span>
+              {inv.email && (
+                <button
+                  type="button"
+                  className="shared-icon-btn"
+                  onClick={() => void run(`email:${inv.id}`, () => sendInviteEmail(profile.name, inv, toast))}
+                  disabled={busy === `email:${inv.id}`}
+                  aria-label={`Email the invite to ${inv.email} again`}
+                  title="Email again"
+                >
+                  <Mail size={16} />
+                </button>
+              )}
               <button
                 type="button"
                 className="shared-icon-btn"
@@ -247,6 +276,17 @@ function ProfileDetails({ profile, onChanged }) {
           ))}
         </ul>
       )}
+
+      <SettleUpCard profile={profile} />
+
+      <SectionTitle>Shared budget</SectionTitle>
+      <SharedBudgetEditor key={JSON.stringify(profile.budget ?? [])} profile={profile} />
+
+      <SectionTitle>Recent activity</SectionTitle>
+      <SharedActivity
+        profile={profile}
+        nameOf={(id) => (id === user.id ? 'You' : memberLabel((members || []).find((m) => m.user_id === id)))}
+      />
 
       <SectionTitle>Your existing entries</SectionTitle>
       {showImport ? (

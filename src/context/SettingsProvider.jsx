@@ -4,7 +4,7 @@ import { DEFAULT_APP_SETTINGS } from '../lib/constants'
 import { mergeDefaults, normalizeGamification, rowToSettings, settingsToRow } from '../lib/settingsDb'
 import { normalizeTrackingReminders } from '../lib/trackingReminders'
 import { useAuth } from './useAuth'
-import { AppSettingsContext } from './settingsContext'
+import { AppSettingsContext, PersonalSettingsContext } from './settingsContext'
 
 export function SettingsProvider({ children }) {
   const { user } = useAuth()
@@ -145,5 +145,11 @@ export function SettingsProvider({ children }) {
     [settings, loading, error, load, saveSettings, saveGamification, saveTrackingReminders],
   )
 
-  return <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>
+  // Personal settings are always available; SpaceSettingsOverlay re-provides
+  // AppSettingsContext with a shared profile's budget while one is open.
+  return (
+    <PersonalSettingsContext.Provider value={value}>
+      <AppSettingsContext.Provider value={value}>{children}</AppSettingsContext.Provider>
+    </PersonalSettingsContext.Provider>
+  )
 }

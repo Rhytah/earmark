@@ -1,4 +1,5 @@
 import { inferLedgerCategory } from './ledgerPaste'
+import { applyOwnAccountRule } from './smsAutomation'
 
 /**
  * Turn pasted mobile-money / bank SMS (MTN MoMo, Airtel Money, bank alerts) into
@@ -286,7 +287,7 @@ export function splitSmsMessages(text) {
   return out
 }
 
-export function parseSmsMessage(raw, { today = new Date().toISOString().slice(0, 10) } = {}) {
+export function parseSmsMessage(raw, { today = new Date().toISOString().slice(0, 10), ownAccounts = [] } = {}) {
   const text = String(raw || '').replace(/\s+/g, ' ').trim()
   const base = { raw: text, amount: null, fee: 0, date: today, dateGuessed: true, counterparty: '', reason: '', ref: '', provider: detectProvider(text) }
 
@@ -301,7 +302,8 @@ export function parseSmsMessage(raw, { today = new Date().toISOString().slice(0,
   }
 
   const date = findSmsDate(text)
-  return {
+  // Money moving between your own wallet and bank isn't spending or income.
+  return applyOwnAccountRule({
     ...base,
     kind: cls.kind,
     label: cls.label,
@@ -312,7 +314,7 @@ export function parseSmsMessage(raw, { today = new Date().toISOString().slice(0,
     counterparty: findCounterparty(text, cls.direction, findReason(text)),
     reason: findReason(text),
     ref: findRef(text),
-  }
+  }, ownAccounts)
 }
 
 export function parseSmsMessages(text, opts) {
@@ -389,7 +391,7 @@ export function smsDefaults(tx, { categories = [], paymentMethods = [], incomeSo
  * Messages read straight from the phone inbox: [{ body, date (ms) }].
  * The SMS timestamp fills in the date when the text itself has none.
  */
-export function parseInboxMessages(messages) {
+export function parseInboxMessages(messages, { ownAccounts = [] } = {}) {
   const seen = new Set()
   const out = []
   for (const m of messages || []) {
@@ -397,7 +399,7 @@ export function parseInboxMessages(messages) {
     const receivedIso = received && !Number.isNaN(received.getTime())
       ? `${received.getFullYear()}-${pad(received.getMonth() + 1)}-${pad(received.getDate())}`
       : undefined
-    let tx = parseSmsMessage(m.body, receivedIso ? { today: receivedIso } : undefined)
+    let tx = parseSmsMessage(m.body, receivedIso ? { today: receivedIso, ownAccounts } : { ownAccounts })
     if (receivedIso && tx.dateGuessed) tx = { ...tx, dateGuessed: false }
     const key = tx.ref || `${tx.date}|${tx.amount}|${tx.raw.slice(0, 60)}`
     if (tx.kind !== 'skip' && seen.has(key)) continue

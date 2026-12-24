@@ -4,6 +4,7 @@ import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 
 import { Camera, ChevronRight, PieChart, Plus, Wallet } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
+import { useSpace } from '../context/useSpace'
 import { firstNameOf } from '../lib/userDisplay'
 import { useCountUp } from '../lib/useCountUp'
 import { celebrateOnce } from '../lib/celebrate'
@@ -17,6 +18,10 @@ import SpendingProfileGame from '../components/SpendingProfileGame'
 import SpendingInsightsCard from '../components/SpendingInsightsCard'
 import { buildSpendingInsights } from '../lib/spendingInsights'
 import TrackReminderBanner from '../components/TrackReminderBanner'
+import SettleUpCard from '../components/SettleUpCard'
+import UpcomingBillsCard from '../components/UpcomingBillsCard'
+import MonthReviewCard from '../components/MonthReviewCard'
+import { previousMonth } from '../lib/monthReview'
 import { Card, ProgressBar, SectionTitle, Badge, MonthPicker, Spinner } from '../components/UI'
 
 // Spending personality and badges are yours: everything you logged, in any space.
@@ -130,7 +135,10 @@ export default function Dashboard() {
   const trackerIds = useMemo(() => trackers.map((t) => t.id), [trackers])
   const { expenses, loading } = useExpenses(month)
   const { expenses: profileExpenses, loading: historyLoading } = useExpensesHistory(6, month, MINE)
-  const { transactions } = useInvestments(month)
+  const { transactions: personalTransactions } = useInvestments(month)
+  const { activeSpaceId, activeSpace } = useSpace()
+  // Investments are personal; a shared profile's month is just its income and spending.
+  const transactions = useMemo(() => (activeSpaceId ? [] : personalTransactions), [activeSpaceId, personalTransactions])
   const { logsByTracker, loading: trackersLoading } = useTrackerLogsBatch(month, trackerIds)
 
   const trackerSummaries = useMemo(
@@ -263,6 +271,15 @@ export default function Dashboard() {
       </header>
 
       <TrackReminderBanner />
+
+      {activeSpace && <SettleUpCard profile={activeSpace} compact />}
+
+      <UpcomingBillsCard />
+
+      {/* First week of a month: how last month went. */}
+      {month === getCurrentMonth() && new Date().getDate() <= 7 && (
+        <MonthReviewCard month={previousMonth(month)} compact />
+      )}
 
       <Card className="dashboard-hero">
         <div className="dashboard-hero-top">

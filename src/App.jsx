@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { AuthProvider } from './context/AuthProvider'
 import { SettingsProvider } from './context/SettingsProvider'
 import { SpaceProvider } from './context/SpaceProvider'
+import { SpaceSettingsOverlay } from './context/SpaceSettingsOverlay'
 import { useAuth } from './context/useAuth'
 import Nav from './components/Nav'
 import Dashboard from './pages/Dashboard'
@@ -19,7 +20,11 @@ import Login from './pages/Login'
 import Landing from './pages/Landing'
 import Admin from './pages/Admin'
 import Shared from './pages/Shared'
+import Bills from './pages/Bills'
+import RecurringRunner from './components/RecurringRunner'
+import OfflineSync from './components/OfflineSync'
 import SharedInvitePrompt from './components/SharedInvitePrompt'
+import SharedLiveUpdates from './components/SharedLiveUpdates'
 import { useAdminRole } from './lib/adminService'
 import { Spinner } from './components/UI'
 import { useGoogleSheetSync } from './lib/useGoogleSheetSync'
@@ -84,6 +89,7 @@ function AppRoutes({ theme, onToggleTheme }) {
   return (
     <SettingsProvider>
       <SpaceProvider>
+      <SpaceSettingsOverlay>
       <ToastProvider>
       <GoogleSheetSyncRunner />
       <TrackingReminderRunner />
@@ -91,6 +97,9 @@ function AppRoutes({ theme, onToggleTheme }) {
       <OnboardingGate />
       <IncomingSmsPrompt />
       <SharedInvitePrompt />
+      <SharedLiveUpdates />
+      <RecurringRunner />
+      <OfflineSync />
       <div className="app-shell">
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />
         <main className="main-content">
@@ -107,6 +116,7 @@ function AppRoutes({ theme, onToggleTheme }) {
             <Route path="/profile" element={<Profile />} />
             <Route path="/settings" element={<Settings />} />
             <Route path="/shared" element={<Shared />} />
+            <Route path="/bills" element={<Bills />} />
             <Route
               path="/admin"
               element={
@@ -117,6 +127,7 @@ function AppRoutes({ theme, onToggleTheme }) {
         </main>
       </div>
       </ToastProvider>
+      </SpaceSettingsOverlay>
       </SpaceProvider>
     </SettingsProvider>
   )

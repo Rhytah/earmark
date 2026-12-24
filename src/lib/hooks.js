@@ -4,6 +4,7 @@ import { receiptPathsInUse } from './expenseReceipts'
 import { getCurrentMonth } from './constants'
 import { useSpace } from '../context/useSpace'
 import { AuthContext } from '../context/authContext'
+import { enqueueOffline, isNetworkError, isOfflineId, pendingRows, removePending, updatePending } from './offlineQueue'
 
 /**
  * Which expense / income rows a hook reads, and where new rows go.
@@ -21,6 +22,21 @@ function useScope(options) {
 function applyScope(query, spaceId, mineUserId) {
   if (mineUserId) return query.eq('user_id', mineUserId)
   return spaceId ? query.eq('shared_profile_id', spaceId) : query.is('shared_profile_id', null)
+}
+
+/** Saved rows plus ones queued offline, newest date first. */
+function withPending(saved, table, scope) {
+  const pending = pendingRows(table, scope)
+  return pending.length ? [...pending, ...saved].sort((a, b) => b.date.localeCompare(a.date)) : saved
+}
+
+/** Re-read when the offline queue changes (something queued or synced). */
+function useOfflineQueueRefresh(refresh) {
+  useEffect(() => {
+    const on = () => void refresh()
+    window.addEventListener('earmark:offline-queue', on)
+    return () => window.removeEventListener('earmark:offline-queue', on)
+  }, [refresh])
 }
 
 /** New rows go to the active space unless the caller chose one (shared_profile_id key present). */
@@ -51,9 +67,16 @@ export function useExpenses(month = getCurrentMonth()) {
       .lte('date', end)
       .order('date', { ascending: false })
     if (error) console.error('[supabase expenses]', error.message, error)
-    setExpenses(data || [])
+    // Offline: keep what's on screen (plus anything queued) instead of emptying the list.
+    if (error && isNetworkError(error)) {
+      setExpenses((prev) => withPending(prev.filter((e) => !e._pending), 'expenses', { spaceId, start, end }))
+    } else {
+      setExpenses(withPending(data || [], 'expenses', { spaceId, start, end }))
+    }
     setLoading(false)
   }, [month, spaceId])
+
+  useOfflineQueueRefresh(fetch)
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
@@ -68,6 +91,10 @@ export function useExpenses(month = getCurrentMonth()) {
   const addExpense = async (expense) => {
     const row = inSpace(expense, spaceId)
     const { data, error } = await supabase.from('expenses').insert([row]).select()
+    if (error && isNetworkError(error)) {
+      // No connection: keep it on this device and send it later.
+      return { data: enqueueOffline('expenses', row), error: null, offline: true }
+    }
     // Saved into another space (the form's "Save to"): it doesn't belong in this list.
     if (!error && (row.shared_profile_id ?? null) === spaceId) setExpenses((prev) => [data[0], ...prev])
     return { data: data?.[0] ?? null, error }
@@ -75,12 +102,20 @@ export function useExpenses(month = getCurrentMonth()) {
 
   const addExpensesBulk = async (rows) => {
     if (!rows?.length) return { data: [], error: null }
-    const { data, error } = await supabase.from('expenses').insert(rows.map((r) => inSpace(r, spaceId))).select()
+    const scoped = rows.map((r) => inSpace(r, spaceId))
+    const { data, error } = await supabase.from('expenses').insert(scoped).select()
+    if (error && isNetworkError(error)) {
+      return { data: scoped.map((r) => enqueueOffline('expenses', r)), error: null, offline: true }
+    }
     if (!error) await fetch()
     return { data, error }
   }
 
   const updateExpense = async (id, patch) => {
+    if (isOfflineId(id)) {
+      updatePending(id, patch)
+      return { data: { ...expenses.find((e) => e.id === id), ...patch }, error: null }
+    }
     const { data, error } = await supabase.from('expenses').update(patch).eq('id', id).select().single()
     if (!error) {
       setExpenses((prev) =>
@@ -91,6 +126,10 @@ export function useExpenses(month = getCurrentMonth()) {
   }
 
   const deleteExpense = async (id) => {
+    if (isOfflineId(id)) {
+      removePending(id)
+      return { error: null }
+    }
     const { data, error } = await supabase.from('expenses').delete().eq('id', id).select('receipt_path')
     if (!error) {
       setExpenses(prev => prev.filter(e => e.id !== id))
@@ -276,9 +315,15 @@ export function useIncome(month = getCurrentMonth()) {
       .lte('date', end)
       .order('date', { ascending: false })
     if (error) console.error('[supabase income_entries]', error.message, error)
-    setEntries(data || [])
+    if (error && isNetworkError(error)) {
+      setEntries((prev) => withPending(prev.filter((e) => !e._pending), 'income_entries', { spaceId, start, end }))
+    } else {
+      setEntries(withPending(data || [], 'income_entries', { spaceId, start, end }))
+    }
     setLoading(false)
   }, [month, spaceId])
+
+  useOfflineQueueRefresh(fetch)
 
   useEffect(() => {
     void Promise.resolve().then(() => fetch())
@@ -293,6 +338,9 @@ export function useIncome(month = getCurrentMonth()) {
   const addIncome = async (entry) => {
     const row = inSpace(entry, spaceId)
     const { data, error } = await supabase.from('income_entries').insert([row]).select()
+    if (error && isNetworkError(error)) {
+      return { data: enqueueOffline('income_entries', row), error: null, offline: true }
+    }
     if (!error) {
       if ((row.shared_profile_id ?? null) === spaceId) setEntries((prev) => [data[0], ...prev])
       dispatchIncomeChanged()
@@ -301,6 +349,10 @@ export function useIncome(month = getCurrentMonth()) {
   }
 
   const updateIncome = async (id, patch) => {
+    if (isOfflineId(id)) {
+      updatePending(id, patch)
+      return { data: null, error: null }
+    }
     const { data, error } = await supabase.from('income_entries').update(patch).eq('id', id).select().single()
     if (!error) {
       // Reload: the date may have moved the entry to another month.
@@ -311,6 +363,10 @@ export function useIncome(month = getCurrentMonth()) {
   }
 
   const deleteIncome = async (id) => {
+    if (isOfflineId(id)) {
+      removePending(id)
+      return { error: null }
+    }
     const { error } = await supabase.from('income_entries').delete().eq('id', id)
     if (!error) {
       setEntries((prev) => prev.filter((row) => row.id !== id))

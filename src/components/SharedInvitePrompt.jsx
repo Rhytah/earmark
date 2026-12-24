@@ -35,22 +35,28 @@ export default function SharedInvitePrompt() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    const token = pendingInviteToken()
-    if (!token) return
     let cancelled = false
-    previewInvite(token)
-      .then((preview) => {
-        if (cancelled) return
-        if (!preview || preview.already_member) {
-          clearPendingInviteToken()
-          if (!preview) toast({ tone: 'error', message: 'That invite link has expired or was already used.' })
-          return
-        }
-        setLinkInvite({ ...preview, token })
-      })
-      .catch(() => clearPendingInviteToken())
+    const check = () => {
+      const token = pendingInviteToken()
+      if (!token) return
+      previewInvite(token)
+        .then((preview) => {
+          if (cancelled) return
+          if (!preview || preview.already_member) {
+            clearPendingInviteToken()
+            if (!preview) toast({ tone: 'error', message: 'That invite link has expired or was already used.' })
+            return
+          }
+          setLinkInvite({ ...preview, token })
+        })
+        .catch(() => clearPendingInviteToken())
+    }
+    check()
+    // An invite link opened while the app is already running.
+    window.addEventListener('earmark:invite-captured', check)
     return () => {
       cancelled = true
+      window.removeEventListener('earmark:invite-captured', check)
     }
   }, [toast])
 

@@ -7,7 +7,8 @@ import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
 import { useCategoryMemory } from '../lib/categorySuggest'
-import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
+import { buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts, undoSavedDrafts } from '../lib/smsImport'
+import { classifySender } from '../lib/smsSenders'
 import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
 import { LINK_QUEUE_KEY } from '../lib/smsShare'
 import { Btn } from './UI'
@@ -71,6 +72,15 @@ export default function IncomingSmsPrompt() {
     [settings.payment_methods],
   )
   const incomeSources = useMemo(() => incomeSourceOptions(settings), [settings])
+  // SMS rules, read through a ref so the queue callbacks stay stable.
+  const rules = useRef(settings.sms_automation)
+  useEffect(() => {
+    rules.current = settings.sms_automation
+  }, [settings.sms_automation])
+  const parseOne = useCallback(
+    (body, date) => parseInboxMessages([{ body, date }], { ownAccounts: rules.current?.own_accounts ?? [] })[0],
+    [],
+  )
 
   // Queue of raw messages: { id, body, date, origin: 'android' | 'link' }
   const [queue, setQueue] = useState(() => readJson(LINK_QUEUE_KEY, []))
@@ -85,7 +95,11 @@ export default function IncomingSmsPrompt() {
       const add = items.filter((it) => it.body && !keys.has(bodyKey(it.body)) && !wasHandled(it.body))
       // Codes, failed transactions, promos: not worth a prompt. Android ones are cleared from the native queue too.
       const [keep, drop] = [[], []]
-      for (const it of add) (parseInboxMessages([{ body: it.body }])[0]?.kind === 'skip' ? drop : keep).push(it)
+      // Moves between your own accounts aren't worth a prompt either.
+      for (const it of add) {
+        const tx = parseOne(it.body)
+        ;(tx?.kind === 'skip' || tx?.ownTransfer ? drop : keep).push(it)
+      }
       const droppedIds = drop.filter((it) => it.origin === 'android').map((it) => it.id)
       if (droppedIds.length) SmsInbox.removePending({ ids: droppedIds }).catch(() => {})
       if (!keep.length) return prev
@@ -95,7 +109,7 @@ export default function IncomingSmsPrompt() {
       writeJson(LINK_QUEUE_KEY, next.filter((q) => q.origin !== 'android'))
       return next
     })
-  }, [])
+  }, [parseOne])
 
   const removeItem = useCallback((item) => {
     if (!item) return
@@ -152,8 +166,8 @@ export default function IncomingSmsPrompt() {
   useEffect(() => {
     if (!current) return undefined
     let cancelled = false
-    const [tx] = parseInboxMessages([{ body: current.body, date: current.date }])
-    if (!tx || tx.kind === 'skip') {
+    const tx = parseOne(current.body, current.date)
+    if (!tx || tx.kind === 'skip' || tx.ownTransfer) {
       Promise.resolve().then(() => !cancelled && removeItem(current))
       return () => {
         cancelled = true
@@ -170,6 +184,29 @@ export default function IncomingSmsPrompt() {
         removeItem(current)
         return
       }
+      // Trusted sender (Settings › SMS): add it without asking, with Undo.
+      const sender = classifySender(current.address)
+      const trusted =
+        sender &&
+        (rules.current?.auto_senders ?? []).includes(sender.group === 'bank' ? 'Bank' : sender.name) &&
+        (tx.kind === 'expense' || tx.kind === 'income')
+      if (trusted) {
+        removeItem(current)
+        saveDrafts([d], { includeFees: true, fallbackCategory: categories[0], sharedProfileId: activeSpaceId }).then((res) => {
+          if (res.error) {
+            toast({ tone: 'error', message: `Couldn't add the ${sender.name} message: ${res.error.message}` })
+            return
+          }
+          toast({
+            message: `Added from ${sender.name}: ${d.kind === 'income' ? '+' : '−'}UGX ${fmt(draftAmount(d, true))} · ${d.kind === 'income' ? d.source : d.category}`,
+            action: {
+              label: 'Undo',
+              onClick: () => void undoSavedDrafts(res.ids).then((err) => toast(err ? { tone: 'error', message: "Couldn't undo it." } : 'Removed')),
+            },
+          })
+        })
+        return
+      }
       setDraft(d)
       setDraftFor(current.id)
       setEditing(false)
@@ -177,7 +214,7 @@ export default function IncomingSmsPrompt() {
     return () => {
       cancelled = true
     }
-  }, [current, categories, paymentMethods, incomeSources, removeItem])
+  }, [current, categories, paymentMethods, incomeSources, removeItem, parseOne, activeSpaceId, toast])
 
   if (!current || !draft || draftFor !== current.id) return null
 

@@ -6,6 +6,11 @@ import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
 import { useExpenses } from '../lib/hooks'
 import SpaceSelect from '../components/SpaceSelect'
+import SplitFields from '../components/SplitFields'
+import AmountField from '../components/AmountField'
+import { HOME_CURRENCY, originalLabel, toStoredAmount } from '../lib/currency'
+import { useProfileMembers } from '../lib/useProfileMembers'
+import { splitPayload, splitStateFrom } from '../lib/settleUp'
 import { parseExpensePasteMode } from '../lib/ledgerPaste'
 import {
   attachReceiptToExpense,
@@ -212,7 +217,10 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           date: initial.date,
           category: initial.category,
           description: initial.description ?? '',
-          amount: String(initial.amount ?? ''),
+          // Foreign entries are edited in the currency they were logged in.
+          amount: String((initial.currency ?? HOME_CURRENCY) !== HOME_CURRENCY ? initial.original_amount : initial.amount ?? ''),
+          currency: initial.currency ?? HOME_CURRENCY,
+          rate: initial.fx_rate != null ? String(initial.fx_rate) : '',
           payment_method: initial.payment_method,
           shared_profile_id: initial.shared_profile_id ?? null,
         }
@@ -221,6 +229,8 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           category: categories[0] ?? '',
           description: '',
           amount: '',
+          currency: HOME_CURRENCY,
+          rate: '',
           payment_method: paymentMethods[0] ?? 'Card',
           shared_profile_id: activeSpaceId,
         },
@@ -230,6 +240,10 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
   const categoryOptions = editing && !categories.includes(initial.category) ? [initial.category, ...categories] : categories
   const paymentOptions =
     editing && !paymentMethods.includes(initial.payment_method) ? [initial.payment_method, ...paymentMethods] : paymentMethods
+  // Splitting applies to whichever shared profile the expense will be in.
+  const targetSpaceId = canChooseSpace ? form.shared_profile_id : initial.shared_profile_id
+  const splitMembers = useProfileMembers(targetSpaceId)
+  const [split, setSplit] = useState(() => splitStateFrom(initial))
   const [receiptFile, setReceiptFile] = useState(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -251,20 +265,30 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
   }
 
   const handleSubmit = async () => {
-    const amount = Number(form.amount)
-    if (!form.amount || isNaN(amount) || amount <= 0) { setError('Enter an amount above 0'); return }
+    const typed = Number(form.amount)
+    if (!form.amount || isNaN(typed) || typed <= 0) { setError('Enter an amount above 0'); return }
+    if (form.currency !== HOME_CURRENCY && !(Number(form.rate) > 0)) { setError(`Enter the ${form.currency} rate`); return }
+    const money = toStoredAmount(typed, form.currency, form.rate)
+    const amount = money.amount
     if (!form.description.trim()) { setError('Add a description'); return }
     if (!form.date) { setError('Pick a date'); return }
+    let splitFields = {}
+    if (targetSpaceId && splitMembers.length) {
+      const result = splitPayload(split, amount, { userId: user?.id, initial })
+      if (result.error) { setError(result.error); return }
+      splitFields = result
+    }
     setSaving(true)
     setError('')
     const fields = {
       date: form.date,
       category: form.category,
       description: form.description.trim(),
-      amount,
+      ...money,
       payment_method: form.payment_method,
     }
     if (canChooseSpace) fields.shared_profile_id = form.shared_profile_id
+    Object.assign(fields, splitFields)
     if (editing) {
       const { error: updErr } = await onUpdate(initial.id, fields)
       setSaving(false)
@@ -272,9 +296,14 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
       else onClose()
       return
     }
-    const { data, error } = await onAdd(fields)
+    const { data, error, offline } = await onAdd(fields)
     if (error) { setError(error.message); setSaving(false); return }
 
+    if (receiptFile && offline) {
+      setError('Saved on this device for now. Attach the receipt once it has synced.')
+      setSaving(false)
+      return
+    }
     if (receiptFile && data?.id) {
       try {
         const { path, name } = await uploadExpenseReceipt(receiptFile, data.id)
@@ -338,7 +367,10 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
             </>
           ))}
           {field('Description', <input placeholder="e.g. Sugar, petrol, lunch at Java" value={form.description} onChange={e => setDescription(e.target.value)} />)}
-          {field('Amount (UGX)', <input type="number" placeholder="0" value={form.amount} onChange={e => set('amount', e.target.value)} />)}
+          <AmountField
+            value={{ amount: form.amount, currency: form.currency, rate: form.rate }}
+            onChange={(v) => setForm((f) => ({ ...f, ...v }))}
+          />
           {field('Payment method', (
             <select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>
               {paymentOptions.map((p) => (
@@ -350,6 +382,14 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
           ))}
           {canChooseSpace && (
             <SpaceSelect value={form.shared_profile_id} onChange={(v) => set('shared_profile_id', v)} />
+          )}
+          {targetSpaceId && (
+            <SplitFields
+              members={splitMembers}
+              amount={toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0}
+              value={split}
+              onChange={setSplit}
+            />
           )}
           {!editing && field(
             'Receipt (optional)',
@@ -531,10 +571,22 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
             <span>{expense.category}</span>
             <span>·</span>
             <span>{expense.payment_method}</span>
+            {originalLabel(expense) && (
+              <>
+                <span>·</span>
+                <span>{originalLabel(expense)}</span>
+              </>
+            )}
             {author && (
               <>
                 <span>·</span>
                 <span className="entry-author">{author}</span>
+              </>
+            )}
+            {expense._pending && (
+              <>
+                <span>·</span>
+                <span className="entry-pending">Waiting to sync</span>
               </>
             )}
             {expense.source === 'google_sheet' && (
@@ -580,7 +632,7 @@ function ExpenseRow({ expense, catColor, onDelete, onEdit, onReceiptUpdated, del
           >
             <Receipt size={14} />
           </button>
-        ) : canAttach && (
+        ) : canAttach && !expense._pending && (
           <button
             type="button"
             onClick={() => fileRef.current?.click()}
@@ -701,6 +753,9 @@ export default function Expenses() {
                 category: expense.category,
                 description: expense.description,
                 amount: expense.amount,
+                currency: expense.currency ?? HOME_CURRENCY,
+                original_amount: expense.original_amount ?? null,
+                fx_rate: expense.fx_rate ?? null,
                 payment_method: expense.payment_method,
                 shared_profile_id: expense.shared_profile_id ?? null,
                 source: expense.source,
@@ -720,7 +775,11 @@ export default function Expenses() {
     const result = await addExpense(fields)
     if (!result.error) {
       refreshCategoryMemory()
-      toast(`Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`)
+      toast(
+        result.offline
+          ? `Saved ${fields.description || fields.category} on this device. It syncs when you're back online.`
+          : `Added ${fields.description || fields.category} · UGX ${fmt(fields.amount)}`,
+      )
     }
     return result
   }
@@ -879,7 +938,11 @@ export default function Expenses() {
                         onDelete={handleDelete}
                         onEdit={setEditingExpense}
                         onReceiptUpdated={() => void refetch()}
-                        author={activeSpaceId ? memberName(e.user_id) : null}
+                        author={
+                          activeSpaceId
+                            ? `${memberName(e.paid_by || e.user_id)} paid${e.split?.mode === 'none' ? ' · not split' : e.split?.mode === 'custom' ? ' · custom split' : ''}`
+                            : null
+                        }
                         canAttach={e.user_id === user?.id}
                       />
                     </SwipeToDelete>

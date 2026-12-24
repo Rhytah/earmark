@@ -44,6 +44,8 @@ export const DEFAULT_APP_SETTINGS = {
     days: [0, 1, 2, 3, 4, 5, 6],
     last_sent_at: null,
   },
+  sms_automation: { own_accounts: [], auto_senders: [] },
+  currencies: [],
 }
 
 export function budgetLineAmount(budget, categoryName) {

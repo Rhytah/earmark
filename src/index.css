@@ -5676,3 +5676,291 @@ a.insight-habit:hover {
   flex: 1;
   min-width: 0;
 }
+
+/* Splitting a shared expense */
+.split-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px;
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+}
+.split-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.split-custom-row {
+  display: grid;
+  grid-template-columns: 1fr 140px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+.split-custom-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  color: var(--green);
+}
+.split-custom-off {
+  color: var(--amber);
+}
+
+/* Settle up & shared budget */
+.settle-amount {
+  font-weight: 700;
+  font-size: 14px;
+}
+.settle-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface2);
+}
+.settle-form-row {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shared-budget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shared-budget-row {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 2fr) minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.shared-budget-row input[type='color'] {
+  height: 40px;
+  padding: 3px;
+  cursor: pointer;
+}
+@media (max-width: 520px) {
+  .shared-budget-row {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+  }
+  .shared-budget-row input[type='number'],
+  .shared-budget-row select {
+    grid-column: 2;
+  }
+}
+
+/* Recurring bills */
+.bill-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px 16px;
+}
+.bill-row-main {
+  flex: 1;
+  min-width: 0;
+}
+.bill-row-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.bill-row-title svg {
+  color: var(--muted);
+}
+.bill-row-amount {
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.bill-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-basis: 100%;
+}
+.bill-row-tools {
+  display: flex;
+  gap: 2px;
+}
+.bill-due.bill-soon {
+  color: var(--amber);
+  font-weight: 600;
+}
+.bill-due.bill-overdue {
+  color: var(--red);
+  font-weight: 600;
+}
+
+/* SMS rules */
+.sms-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sms-rules-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sms-rules-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.sms-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sms-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  font-size: 12px;
+}
+.sms-chip button {
+  background: none;
+  color: var(--muted);
+  padding: 2px;
+  display: inline-flex;
+}
+
+/* Savings goals */
+.goal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.goal-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* Month in review */
+.review-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.review-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.review-value {
+  font-size: 18px;
+  font-weight: 800;
+}
+.review-change {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.review-good {
+  color: var(--green);
+}
+.review-bad {
+  color: var(--red);
+}
+.review-teaser-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.review-teaser-row > svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+/* Offline */
+.offline-banner {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  z-index: 250;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(92vw, 520px);
+  padding: 7px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-solid);
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+}
+.offline-banner > svg {
+  color: var(--amber);
+  flex-shrink: 0;
+}
+.offline-banner button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 767px) {
+  .offline-banner {
+    top: calc(env(safe-area-inset-top, 0px) + var(--nav-mobile-header-height) + 6px);
+  }
+}
+.entry-pending {
+  color: var(--amber);
+}
+
+/* Amount with currency */
+.amount-field {
+  display: flex;
+  gap: 8px;
+}
+.amount-field select {
+  width: 92px;
+  flex-shrink: 0;
+}
+.amount-field input {
+  flex: 1;
+  min-width: 0;
+}
+.amount-field-fx {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.amount-field-fx input {
+  width: 110px;
+  padding: 0.35rem 0.5rem;
+  font-size: 12px;
+}

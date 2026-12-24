@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis } from 'recharts'
 import { useAppSettings } from '../context/useAppSettings'
@@ -7,6 +7,7 @@ import { useExpensesRange, useIncomeRange, useInvestmentsRange, useSavingsSnapsh
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { addMonths, buildReportsData, monthLabel } from '../lib/reportsBuilder'
 import EarningsForecastGuide from '../components/EarningsForecastGuide'
+import MonthReviewCard from '../components/MonthReviewCard'
 import { Card, MetricCard, SectionTitle, Spinner, MonthPicker } from '../components/UI'
 
 const PROJECT_MONTHS = 3
@@ -14,7 +15,12 @@ const PROJECT_MONTHS = 3
 export default function Reports() {
   const { settings } = useAppSettings()
   const { budget, investments_category, emergency_category } = settings
-  const [month, setMonth] = useState(getCurrentMonth())
+  // /reports?review=2026-11 (from the Dashboard's month-in-review) opens on that month.
+  const [searchParams] = useSearchParams()
+  const [month, setMonth] = useState(() => {
+    const m = searchParams.get('review')
+    return m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m) ? m : getCurrentMonth()
+  })
   const [monthsBack, setMonthsBack] = useState(12)
   const [rangeMode, setRangeMode] = useState('rolling')
   const [customStart, setCustomStart] = useState(`${new Date().getFullYear()}-01-01`)
@@ -132,6 +138,8 @@ export default function Reports() {
           )}
         </div>
       </header>
+
+      <MonthReviewCard month={focusMonth} />
 
       <Card style={{ marginBottom: '1rem' }}>
         <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>

@@ -33,6 +33,27 @@ export function smsTextFromUrl(url) {
   }
 }
 
+/**
+ * Calls onUrl with the link that launched the app and every link opened later
+ * (app links and earmark:// links). Returns an unsubscribe.
+ */
+export function listenForAppUrls(onUrl) {
+  if (!isNativeApp) return () => {}
+  let handle = null
+  let stopped = false
+  App.getLaunchUrl()
+    .then((res) => res?.url && !stopped && onUrl(res.url))
+    .catch(() => {})
+  App.addListener('appUrlOpen', ({ url }) => url && onUrl(url)).then((h) => {
+    if (stopped) h.remove()
+    else handle = h
+  })
+  return () => {
+    stopped = true
+    handle?.remove()
+  }
+}
+
 /** Calls onText for the launch link and every later earmark://sms link. Returns an unsubscribe. */
 export function listenForSmsLinks(onText) {
   if (!isNativeApp) return () => {}

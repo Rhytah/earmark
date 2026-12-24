@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import {
   Activity,
+  CalendarClock,
   Landmark,
   LayoutDashboard,
   LogOut,
@@ -31,6 +32,7 @@ const coreLinks = [
   { to: '/profile', icon: Sparkles, label: 'Profile' },
   { to: '/expenses', icon: Receipt, label: 'Expenses' },
   { to: '/income', icon: Wallet, label: 'Income' },
+  { to: '/bills', icon: CalendarClock, label: 'Bills' },
   { to: '/goals', icon: TrendingUp, label: 'Goals' },
   { to: '/investments', icon: Landmark, label: 'Investments' },
   { to: '/reports', icon: PieChart, label: 'Reports' },

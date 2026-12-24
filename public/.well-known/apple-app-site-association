@@ -1,0 +1,10 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["6TYK2XHKD5.app.vercel.earmarkphi"],
+        "components": [{ "/": "/invite/*", "comment": "Shared-profile invite links open in the app" }]
+      }
+    ]
+  }
+}
