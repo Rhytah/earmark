@@ -526,7 +526,7 @@ export function useInsurancePolicies() {
     setLoading(true)
     const { data, error } = await supabase
       .from('insurance_policies')
-      .select('*, insurance_bonuses(*), insurance_documents(*)')
+      .select('*, insurance_bonuses!insurance_bonuses_policy_owner_fkey(*), insurance_documents!insurance_documents_policy_owner_fkey(*)')
       .order('created_at', { ascending: false })
     if (error) console.error('[supabase insurance_policies]', error.message, error)
     setPolicies(data || [])
