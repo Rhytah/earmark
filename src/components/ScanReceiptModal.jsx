@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, FileUp, Paperclip, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { scanReceipt, scanReceiptWithAi } from '../lib/receiptScan'
+import { itemsAfterAiScan } from '../lib/receiptFromText'
 import { attachReceiptToExpense, attachReceiptToExpenses, uploadExpenseReceipt } from '../lib/expenseReceipts'
 import { fmt } from '../lib/constants'
 import { suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
@@ -103,16 +104,18 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         amount: result.amount,
         payment_method: result.payment_method,
       })
+      const next = withAi ? itemsAfterAiScan(result, items) : { items: result.items || [], note: '' }
       // How you filed the same item before beats the scanner's keyword guess.
       setItems(
-        (result.items || []).map((item) => {
+        next.items.map((item) => {
+          if (item.categoryTouched) return item
           const tip = suggest(item.description)
           return tip?.reason === 'history' ? { ...item, category: tip.category, suggested: 'history' } : item
         }),
       )
-      setByItem(Boolean(result.items?.length))
+      setByItem(next.items.length > 0)
       setKeepRest(true)
-      setScanNotes(result.notes || '')
+      setScanNotes([next.note, result.notes].filter(Boolean).join(' '))
       setScanResult({ source: result.source, amountFound: result.amountFound })
       setScanFailed(false)
     } catch (e) {

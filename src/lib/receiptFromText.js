@@ -360,3 +360,18 @@ export function expenseFromDocumentText(markdown, { categories = [], paymentMeth
     amountFound: amount != null,
   }
 }
+
+/**
+ * Items to show after an AI scan. The AI sometimes returns only the total; then keep the items
+ * already on screen if they fit inside it, and say so rather than quietly showing one total.
+ */
+export function itemsAfterAiScan(result, current = []) {
+  const items = result?.items || []
+  if (items.length) return { items, note: '' }
+  const total = Number(result?.amount) || 0
+  const sum = current.reduce((s, i) => s + (Number(i.amount) || 0), 0)
+  if (sum > 0 && total > 0 && sum - total < 1) {
+    return { items: current, note: "AI read the total but didn't list the items, so the items found before are kept." }
+  }
+  return { items: [], note: "AI read the total but didn't list the items. Use “Split into items” to add them yourself." }
+}
