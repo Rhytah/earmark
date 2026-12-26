@@ -136,7 +136,7 @@ const PHONE = String.raw`\(?\+?\d[\d\s-]{7,}\d\)?`
 
 const KEEP_CAPS = new Set(['MTN', 'KCB', 'ABSA', 'URA', 'NSSF', 'KFC', 'ATM', 'POS', 'UK', 'USA', 'DFCU', 'SMC', 'II', 'III'])
 
-function titleCase(name) {
+export function titleCase(name) {
   // SHOUTED NAMES → Title Case. Abbreviations stay in capitals: known ones, and words with no vowels (NWSC, DSTV).
   if (name !== name.toUpperCase()) return name
   return name
@@ -179,7 +179,7 @@ function nameAfter(text, words) {
 }
 
 /** Bank narrations: "POS PURCHASE CARREFOUR OASIS MALL", "TRF FROM DAVID KAGGWA". */
-function nameFromNarration(s) {
+export function nameFromNarration(s) {
   const n = String(s || '')
     .replace(/\b(?:POS|PURCHASE|CARD|PAYMENT|PMT|TRF|TRANSFER|EFT|RTGS|ACH|DR|CR|FROM|TO|AT|DEBIT|CREDIT|ONLINE|WEB|VISA|MASTERCARD)\b\s*/gi, ' ')
   const end = n.search(/\s\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\.\s|$/)

@@ -1,6 +1,6 @@
-import { useRef, useState, useMemo, useEffect } from 'react'
+import { lazy, Suspense, useRef, useState, useMemo, useEffect } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil, MessageSquareText } from 'lucide-react'
+import { Trash2, Plus, X, FileSpreadsheet, Paperclip, Receipt, Camera, Pencil, MessageSquareText, Landmark } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
@@ -33,6 +33,8 @@ import { incomeSourceOptions } from '../lib/income'
 import { Card, Btn, Spinner, EmptyState, MonthPicker } from '../components/UI'
 import { format, parseISO } from 'date-fns'
 import { confirmAction } from '../lib/confirm'
+
+const StatementCheckModal = lazy(() => import('../components/StatementCheckModal'))
 
 function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   const [text, setText] = useState('')
@@ -772,17 +774,19 @@ export default function Expenses() {
   const [showScan, setShowScan] = useState(false)
   const [showCsv, setShowCsv] = useState(false)
   const [showSms, setShowSms] = useState(false)
+  const [showStatement, setShowStatement] = useState(false)
   const [deleting, setDeleting] = useState(null)
   const [search, setSearch] = useState('')
   const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
-    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?category=Groceries&month=2026-11, ?q=coffee
+    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?statement=1, ?category=Groceries&month=2026-11, ?q=coffee
     // The URL is outside input that arrives after render, then gets cleared — an effect is right here.
     if (![...searchParams.keys()].length) return
     /* eslint-disable react-hooks/set-state-in-effect */
     if (searchParams.get('scan') === '1') setShowScan(true)
     if (searchParams.get('sms') === '1') setShowSms(true)
+    if (searchParams.get('statement') === '1') setShowStatement(true)
     if (searchParams.get('add') === '1') setShowForm(true)
     const cat = searchParams.get('category')
     if (cat) {
@@ -921,6 +925,9 @@ export default function Expenses() {
           <Btn variant="ghost" onClick={() => setShowSms(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
             <MessageSquareText size={15} /> Messages
           </Btn>
+          <Btn variant="ghost" onClick={() => setShowStatement(true)} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            <Landmark size={15} /> Statement
+          </Btn>
         </div>
       </header>
 
@@ -934,6 +941,12 @@ export default function Expenses() {
       )}
 
       {showSms && <SmsImportModal onClose={() => setShowSms(false)} />}
+
+      {showStatement && (
+        <Suspense fallback={null}>
+          <StatementCheckModal onClose={() => setShowStatement(false)} />
+        </Suspense>
+      )}
 
       {showScan && (
         <ScanReceiptModal
