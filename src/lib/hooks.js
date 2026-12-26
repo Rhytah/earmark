@@ -244,6 +244,8 @@ export function useTrackerLogsBatch(month = getCurrentMonth(), trackerIds = []) 
   return { logsByTracker, loading, refetch: fetch }
 }
 
+const HISTORY_PAGE = 1000
+
 export function useExpensesHistory(monthsBack = 6, endMonth = getCurrentMonth(), options = undefined) {
   const [expenses, setExpenses] = useState([])
   const [loading, setLoading] = useState(true)
@@ -253,15 +255,24 @@ export function useExpensesHistory(monthsBack = 6, endMonth = getCurrentMonth(),
     setLoading(true)
     const [endYear, endMonthNum] = endMonth.split('-').map(Number)
     const startDate = new Date(endYear, endMonthNum - monthsBack, 1)
-    const start = startDate.toISOString().slice(0, 10)
+    // Local date, not toISOString(): in Kampala that gives the last day of the month before.
+    const start = `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-01`
     const { end } = getMonthRange(endMonth)
 
-    const { data, error } = await applyScope(supabase.from('expenses').select('*'), spaceId, mineUserId)
-      .gte('date', start)
-      .lte('date', end)
-      .order('date', { ascending: true })
-    if (error) console.error('[supabase expenses history]', error.message, error)
-    setExpenses(data || [])
+    // The API returns at most 1,000 rows a time; without paging the newest ones would be missing.
+    const rows = []
+    for (;;) {
+      const { data, error } = await applyScope(supabase.from('expenses').select('*'), spaceId, mineUserId)
+        .gte('date', start)
+        .lte('date', end)
+        .order('date', { ascending: true })
+        .order('id', { ascending: true })
+        .range(rows.length, rows.length + HISTORY_PAGE - 1)
+      if (error) console.error('[supabase expenses history]', error.message, error)
+      rows.push(...(data || []))
+      if (error || data.length < HISTORY_PAGE) break
+    }
+    setExpenses(rows)
     setLoading(false)
   }, [monthsBack, endMonth, spaceId, mineUserId])
 

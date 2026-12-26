@@ -24,7 +24,7 @@ export default function SpendingProfile({ profile, compact = false }) {
     )
   }
 
-  const { archetype, confidence, metrics, categoryShares, weekdayPattern, paymentMix, topMerchants, tips, dataQuality, insights, budgetAdherence, trends } = profile
+  const { archetype, confidence, metrics, categoryShares, weekdayPattern, paymentMix, topMerchants, tips, dataQuality, insights, budgetAdherence } = profile
   const maxWeekday = Math.max(...weekdayPattern.map((d) => d.amount), 1)
 
   if (compact) {
@@ -139,22 +139,6 @@ export default function SpendingProfile({ profile, compact = false }) {
           </div>
         </div>
       </div>
-
-      {trends.length > 0 && (
-        <div style={{ marginTop: 14 }}>
-          <div className="spending-profile-panel-title">Rolling trends (3 mo vs prior 3 mo)</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-            {trends.map((t) => (
-              <div key={t.category} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
-                <span>{t.category}</span>
-                <span style={{ color: t.changePct > 0 ? 'var(--red)' : 'var(--green)', fontWeight: 600 }}>
-                  {t.changePct > 0 ? '+' : ''}{t.changePct}%
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       {budgetAdherence.length > 0 && (
         <div style={{ marginTop: 14 }}>

@@ -185,35 +185,6 @@ function computeConfidence({ expenseCount, monthCount, mappedShare, hasDescripti
   return { level: 'low', label: 'Low confidence', score }
 }
 
-function rollingCategoryTrends(byMonthCategory, months) {
-  if (months.length < 4) return []
-  const recent = months.slice(-3)
-  const prior = months.slice(-6, -3)
-  if (!prior.length) return []
-
-  const categories = new Set()
-  for (const m of [...recent, ...prior]) {
-    Object.keys(byMonthCategory[m] || {}).forEach((c) => categories.add(c))
-  }
-
-  const avg = (keys, cat) => {
-    const vals = keys.map((m) => byMonthCategory[m]?.[cat] || 0)
-    return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0
-  }
-
-  const trends = []
-  for (const cat of categories) {
-    const cur = avg(recent, cat)
-    const prev = avg(prior, cat)
-    if (cur <= 0 && prev <= 0) continue
-    const changePct = prev > 0 ? Math.round(((cur - prev) / prev) * 100) : cur > 0 ? 100 : 0
-    if (Math.abs(changePct) >= 12) {
-      trends.push({ category: cat, changePct, recentAvg: Math.round(cur), priorAvg: Math.round(prev), rolling: true })
-    }
-  }
-  return trends.sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
-}
-
 function buildActionTips({ budgetAdherence, unmappedCategories }) {
   const tips = []
 
@@ -264,7 +235,6 @@ export function buildSpendingProfile(expenses, { salary: monthlyIncome, budget =
   const monthCount = Math.max(1, months.length)
 
   const byCategory = {}
-  const byMonthCategory = {}
   const byPayment = {}
   const byWeekday = Array(7).fill(0)
   const merchantGroups = {}
@@ -275,10 +245,7 @@ export function buildSpendingProfile(expenses, { salary: monthlyIncome, budget =
 
   for (const e of expenses) {
     const amount = Number(e.amount || 0)
-    const mk = monthKey(e.date)
     byCategory[e.category] = (byCategory[e.category] || 0) + amount
-    if (!byMonthCategory[mk]) byMonthCategory[mk] = {}
-    byMonthCategory[mk][e.category] = (byMonthCategory[mk][e.category] || 0) + amount
 
     if (budgetNames.has(e.category)) mappedTotal += amount
     else unmappedCategories.add(e.category)
@@ -400,8 +367,6 @@ export function buildSpendingProfile(expenses, { salary: monthlyIncome, budget =
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5)
 
-  const rollingTrends = rollingCategoryTrends(byMonthCategory, months)
-
   const scores = {
     planner:
       savingsRate != null && savingsRate >= 15 && (adherenceScore ?? 0) >= 60 ? 3 : savingsRate >= 10 ? 1 : 0,
@@ -450,12 +415,6 @@ export function buildSpendingProfile(expenses, { salary: monthlyIncome, budget =
   if (paymentMix[0]) {
     insights.push(`${paymentMix[0].method} is your most-used payment method (${paymentMix[0].pct}%).`)
   }
-  for (const t of rollingTrends.slice(0, 2)) {
-    const dir = t.changePct > 0 ? 'up' : 'down'
-    insights.push(
-      `${t.category} is ${dir} ${Math.abs(t.changePct)}% (3-mo avg vs prior 3 mo).`,
-    )
-  }
   if (topMerchants[0]) {
     insights.push(`"${topMerchants[0].name}" is your top merchant by spend.`)
   }
@@ -489,7 +448,6 @@ export function buildSpendingProfile(expenses, { salary: monthlyIncome, budget =
     weekdayPattern,
     paymentMix: paymentMix.slice(0, 4),
     topMerchants,
-    trends: rollingTrends.slice(0, 4),
     budgetAdherence: budgetAdherence.sort((a, b) => b.overBy - a.overBy).slice(0, 6),
     tips,
     dataQuality,
