@@ -7,7 +7,7 @@ const prefersReducedMotion = () =>
  * Animates a number from its previous value to `target` (ease-out).
  * Jumps straight to the target when the user prefers reduced motion.
  */
-export function useCountUp(target, duration = 900) {
+export function useCountUp(target, duration = 1400) {
   // Start at 0 (the animation's first frame) so the final number never flashes first.
   const [value, setValue] = useState(() => (prefersReducedMotion() ? target : 0))
   const fromRef = useRef(0)

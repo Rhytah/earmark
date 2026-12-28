@@ -11,7 +11,7 @@ function makePieces(count = 70) {
     id: `${Date.now()}-${i}`,
     left: Math.random() * 100,
     delay: Math.random() * 0.25,
-    duration: 1.6 + Math.random() * 1.2,
+    duration: 2.6 + Math.random() * 1.6,
     drift: (Math.random() - 0.5) * 220,
     spin: (Math.random() - 0.5) * 1080,
     color: colors[i % colors.length],
@@ -29,7 +29,7 @@ export default function ConfettiHost() {
     const onCelebrate = () => {
       setPieces(makePieces())
       clearTimeout(timer)
-      timer = setTimeout(() => setPieces([]), 3200)
+      timer = setTimeout(() => setPieces([]), 5000)
     }
     window.addEventListener('earmark:celebrate', onCelebrate)
     return () => {

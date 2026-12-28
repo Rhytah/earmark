@@ -94,7 +94,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
   const fillRest = (k) => {
     setAmount(k, String((Number(amounts[k]) || 0) + split.rest))
     setPulse(k)
-    setTimeout(() => setPulse((p) => (p === k ? null : p)), 500)
+    setTimeout(() => setPulse((p) => (p === k ? null : p)), 800)
   }
 
   const finish = (message) => {
@@ -105,7 +105,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
   // "Leave it": slide the card away, then hide it.
   const leave = () => {
     setLeaving(true)
-    setTimeout(() => finish(`Okay — ${prevName}'s leftover stays where it is`), 260)
+    setTimeout(() => finish(`Okay — ${prevName}'s leftover stays where it is`), 420)
   }
 
   const save = async () => {
@@ -144,7 +144,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
       finish(null)
       // Show the thank-you for a moment, then let the card go.
       setCelebrating({ amount: split.assigned, where: `Sent to ${where.join(', ')}.` })
-      setTimeout(() => setCelebrating(null), 3200)
+      setTimeout(() => setCelebrating(null), 4100)
       toast(`UGX ${fmt(split.assigned)} put to work 🎉`)
     } catch (err) {
       // Keep what failed so a retry doesn't save the rest twice.
