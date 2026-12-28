@@ -6,6 +6,7 @@ import { useAppSettings } from '../context/useAppSettings'
 import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages } from '../lib/smsTransactions'
+import CategorySelect from './CategorySelect'
 import { useCategoryMemory } from '../lib/categorySuggest'
 import { INVESTMENT_KINDS, buildDraft, draftAmount, findExistingRefs, safeRef, saveDrafts, undoSavedDrafts } from '../lib/smsImport'
 import { classifySender } from '../lib/smsSenders'
@@ -64,6 +65,7 @@ export default function IncomingSmsPrompt() {
   // Read when a draft is built; kept in a ref so a late load doesn't reset a draft being edited.
   const memory = useCategoryMemory()
   const memoryRef = useRef(memory)
+  const editedId = useRef(null)
   useEffect(() => {
     memoryRef.current = memory
   }, [memory])
@@ -215,6 +217,8 @@ export default function IncomingSmsPrompt() {
         })
         return
       }
+      // Adding a category rebuilds this; keep what's been changed by hand.
+      if (editedId.current === current.id) return
       setDraft(d)
       setDraftFor(current.id)
       setEditing(false)
@@ -226,7 +230,10 @@ export default function IncomingSmsPrompt() {
 
   if (!current || !draft || draftFor !== current.id) return null
 
-  const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
+  const set = (patch) => {
+    editedId.current = current.id
+    setDraft((d) => ({ ...d, ...patch }))
+  }
   const amount = draftAmount(draft, true)
   const isIncome = draft.kind === 'income'
   const isInvestment = draft.kind === 'investment'
@@ -320,9 +327,7 @@ export default function IncomingSmsPrompt() {
             {incomeSources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         ) : (
-          <select value={draft.category} onChange={(e) => set({ category: e.target.value })} aria-label="Category">
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <CategorySelect value={draft.category} categories={categories} spaceId={activeSpaceId} onChange={(category) => set({ category })} aria-label="Category" />
         )}
       </div>
 

@@ -6,6 +6,7 @@ import { useAppSettings } from '../context/useAppSettings'
 import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { parseInboxMessages, parseSmsMessages } from '../lib/smsTransactions'
+import CategorySelect from './CategorySelect'
 import { useCategoryMemory } from '../lib/categorySuggest'
 import { INVESTMENT_KINDS, buildDraft as initialRow, draftAmount, findExistingRefs, safeRef, saveDrafts } from '../lib/smsImport'
 import { canReadSmsInbox, isNativeApp } from '../lib/native'
@@ -303,9 +304,7 @@ export default function SmsImportModal({ onClose, onImported }) {
                             </select>
                           </>
                         ) : r.kind === 'expense' ? (
-                          <select value={r.category} onChange={(e) => update(r.id, { category: e.target.value })} aria-label="Category">
-                            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-                          </select>
+                          <CategorySelect value={r.category} categories={categories} spaceId={activeSpaceId} onChange={(category) => update(r.id, { category })} aria-label="Category" />
                         ) : (
                           <select value={r.source} onChange={(e) => update(r.id, { source: e.target.value })} aria-label="Income source">
                             {incomeSources.map((s) => <option key={s} value={s}>{s}</option>)}

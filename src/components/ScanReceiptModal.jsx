@@ -4,6 +4,8 @@ import { scanReceipt, scanReceiptWithAi } from '../lib/receiptScan'
 import { itemsAfterAiScan } from '../lib/receiptFromText'
 import { attachReceiptToExpense, attachReceiptToExpenses, uploadExpenseReceipt } from '../lib/expenseReceipts'
 import { fmt } from '../lib/constants'
+import CategorySelect from './CategorySelect'
+import { useSpace } from '../context/useSpace'
 import { suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import { Btn, Card } from './UI'
 
@@ -22,6 +24,7 @@ function isAllowedReceiptFile(file) {
 }
 
 export default function ScanReceiptModal({ categories, paymentMethods, onAdd, onAddMany, onClose }) {
+  const { activeSpaceId } = useSpace()
   const cameraInputRef = useRef(null)
   const fileInputRef = useRef(null)
   const [file, setFile] = useState(null)
@@ -357,19 +360,15 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
                         placeholder="0"
                         aria-label={`Item ${i + 1} amount`}
                       />
-                      <select
+                      <CategorySelect
                         className="receipt-item-category"
                         title={item.suggested === 'history' ? 'Suggested from how you filed this before' : undefined}
                         value={item.category}
-                        onChange={(e) => setItem(i, 'category', e.target.value)}
+                        categories={categories}
+                        spaceId={activeSpaceId}
+                        onChange={(c) => setItem(i, 'category', c)}
                         aria-label={`Item ${i + 1} category`}
-                      >
-                        {categories.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                      />
                       <button
                         type="button"
                         className="receipt-item-remove"
@@ -407,26 +406,14 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
                     keepRest &&
                     field(
                       'Category for the rest',
-                      <select value={form.category} onChange={(e) => setField('category', e.target.value)}>
-                        {categories.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>,
+                      <CategorySelect value={form.category} categories={categories} spaceId={activeSpaceId} onChange={(c) => setField('category', c)} />,
                     )}
                 </div>
               ) : (
                 <>
                   {field(
                     'Category',
-                    <select value={form.category} onChange={(e) => setField('category', e.target.value)}>
-                      {categories.map((c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      ))}
-                    </select>,
+                    <CategorySelect value={form.category} categories={categories} spaceId={activeSpaceId} onChange={(c) => setField('category', c)} />,
                   )}
                   {field(
                     'Amount (UGX)',
