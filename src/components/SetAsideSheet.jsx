@@ -6,6 +6,7 @@ import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { shortDate } from '../lib/budgetItemText'
 import { fmt } from '../lib/constants'
+import { monthBounds } from '../lib/monthReview'
 import { deleteInvestmentRows, investmentRow, saveInvestmentRows } from '../lib/entryMoves'
 import { suggestInvestment } from '../lib/entryRouter'
 import { useExpensesRange, useInsurancePolicies, useInvestmentsRange } from '../lib/hooks'
@@ -54,7 +55,10 @@ export default function SetAsideSheet({ to = '', out: startOut = false, amount: 
   const [error, setError] = useState('')
 
   const day = date || localDay(new Date())
-  const { expenses, loading: expensesLoading } = useExpensesRange(shiftDay(day, -5), shiftDay(day, 5))
+  // The whole month, and a few days either side when the date is near its start or end.
+  const month = monthBounds(day.slice(0, 7))
+  const [from, until] = [shiftDay(day, -5), shiftDay(day, 5)]
+  const { expenses, loading: expensesLoading } = useExpensesRange(from < month.start ? from : month.start, until > month.end ? until : month.end)
 
   // Investments and the emergency fund are personal; a shared profile saves toward its goals.
   const own = !activeSpaceId
@@ -92,13 +96,14 @@ export default function SetAsideSheet({ to = '', out: startOut = false, amount: 
       findSameMoney({
         amount: n,
         date: day,
+        place: name,
         out,
         expenses,
         moves,
         settings,
         looksSaved: (e) => Boolean(suggestInvestment({ text: e.description || '' })),
       }),
-    [n, day, out, expenses, moves, settings],
+    [n, day, name, out, expenses, moves, settings],
   )
   const loading = goalsLoading || (own && investmentsLoading) || expensesLoading
 

@@ -158,14 +158,14 @@ export default function StatementCheckModal({ onClose }) {
   useEffect(() => {
     if (!start || !userId) return undefined
     let live = true
-    loadRecordedEntries(userId, start, end)
+    loadRecordedEntries(userId, start, end, { spaceId: activeSpaceId })
       .then((list) => live && setEntries(list))
       .catch((e) => live && setErrors([`Couldn't load what you've recorded: ${e.message}`]))
     return () => {
       live = false
     }
     // `rows`: adding a file with the same dates still has to load again.
-  }, [rows, start, end, userId])
+  }, [rows, start, end, userId, activeSpaceId])
 
   const readFiles = async (list, password) => {
     setReading(true)
@@ -225,7 +225,7 @@ export default function StatementCheckModal({ onClose }) {
       toast(`Added ${plural(saved, 'missed entry', 'missed entries')} from your statement`)
       // Compare again, so what was just added shows as recorded.
       try {
-        setEntries(await loadRecordedEntries(userId, start, end))
+        setEntries(await loadRecordedEntries(userId, start, end, { spaceId: activeSpaceId }))
       } catch (e) {
         setErrors([`Saved, but couldn't compare again: ${e.message}`])
       }

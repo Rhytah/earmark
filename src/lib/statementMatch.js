@@ -8,7 +8,7 @@ import { applyOwnAccountRule } from './smsAutomation'
 import { nameFromNarration, titleCase } from './smsTransactions'
 
 const DAY = 86_400_000
-const days = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY
+export const dayGap = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY
 const monthOf = (date) => date.slice(0, 7)
 
 /** Card payments can take a few days to reach the statement. */
@@ -22,7 +22,7 @@ const REVERSAL = /\b(?:revers(?:al|ed)|rvsl|refund)\b/i
 const CARD = /\b(?:pos|card|visa|mastercard|purchase)\b/i
 
 const STOP = new Set(['the', 'and', 'for', 'from', 'pos', 'purchase', 'payment', 'card', 'visa', 'transfer', 'trf', 'ref', 'uganda', 'kampala', 'ltd', 'limited', 'bank', 'debit', 'credit', 'online'])
-const wordsOf = (text) => new Set(String(text || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !STOP.has(w)))
+export const wordsOf = (text) => new Set(String(text || '').toLowerCase().split(/[^a-z]+/).filter((w) => w.length > 2 && !STOP.has(w)))
 const sharedWords = (a, b) => [...a].filter((w) => b.has(w)).length
 
 const isCharge = (r) => r.direction === 'out' && r.amount <= MAX_CHARGE && CHARGE.test(r.description) && !NOT_CHARGE.test(r.description)
@@ -40,12 +40,16 @@ export function recordedEntries({ expenses = [], income = [], investments = [], 
       amount: Number(e.amount) || 0,
       label: e.description || e.category,
       text: `${e.description || ''} ${e.category || ''}`,
+      about: e.description || '',
+      category: e.category,
       method: e.payment_method || '',
+      other: Boolean(e.other),
     }
     const group = e.receipt_path && receipts.get(e.receipt_path)
     if (group) {
       group.amount += entry.amount
       group.text += ` ${entry.text}`
+      group.about += ` ${entry.about}`
       group.items += 1
       group.label = `Receipt, ${group.items} items`
       continue
@@ -69,13 +73,13 @@ export function recordedEntries({ expenses = [], income = [], investments = [], 
     const name = c.savings_goals?.name || 'Savings goal'
     out.push({ id: `s-${c.id}`, type: 'saving', direction: c.amount > 0 ? 'out' : 'in', date: c.date, amount: Math.abs(Number(c.amount) || 0), label: name, text: `${name} ${c.note || ''}`, method: '' })
   }
-  return out.filter((e) => e.date && e.amount > 0)
+  return out.filter((e) => e.date && e.amount > 0).map((e) => ({ about: e.text, ...e }))
 }
 
 /** How well a statement line and an entry agree: { score, sure } or null. */
 function compare(row, entry) {
   if (row.direction !== entry.direction) return null
-  const gap = days(row.date, entry.date)
+  const gap = dayGap(row.date, entry.date)
   const diff = Math.abs(row.amount - entry.amount)
   const byRef = row.ref.length >= 5 && entry.text.replace(/[^A-Za-z0-9]/g, '').toUpperCase().includes(row.ref.toUpperCase())
   if (byRef && diff <= row.amount * 0.1) return { score: 200 - gap, sure: true }
@@ -141,7 +145,7 @@ function markReversals(rows) {
   const used = new Set()
   for (const back of rows) {
     if (back.direction !== 'in' || !REVERSAL.test(back.description)) continue
-    const sent = rows.find((r) => r.direction === 'out' && !used.has(r.id) && Math.abs(r.amount - back.amount) < 1 && days(r.date, back.date) <= 14)
+    const sent = rows.find((r) => r.direction === 'out' && !used.has(r.id) && Math.abs(r.amount - back.amount) < 1 && dayGap(r.date, back.date) <= 14)
     if (sent) used.add(sent.id).add(back.id)
   }
   return used
@@ -217,7 +221,7 @@ export function compareStatement(statementRows, entries, { ownAccounts = [], rej
   // The last days are left out: those payments may still be on their way to the statement.
   const extra = dates.length
     ? recorded.filter(
-        (e) => e.type === 'expense' && !used.has(e.id) && /card|bank|visa/i.test(e.method) && e.date >= dates[0] && e.date <= dates.at(-1) && days(e.date, dates.at(-1)) >= 3,
+        (e) => e.type === 'expense' && !e.other && !used.has(e.id) && /card|bank|visa/i.test(e.method) && e.date >= dates[0] && e.date <= dates.at(-1) && dayGap(e.date, dates.at(-1)) >= 3,
       )
     : []
 

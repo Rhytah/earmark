@@ -28,7 +28,11 @@ import CategorySuggestion from '../components/CategorySuggestion'
 import { refreshCategoryMemory, suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import SmsImportModal from '../components/SmsImportModal'
 import RouteSuggestion from '../components/RouteSuggestion'
-import { routeExpense } from '../lib/entryRouter'
+import RepeatNote from '../components/RepeatNote'
+import { findRepeat, findRepeats } from '../lib/repeats'
+import { useRecordedEntries } from '../lib/useRecordedEntries'
+import { isSavingsCategory } from '../lib/setAside'
+import { routeExpense, suggestInvestment } from '../lib/entryRouter'
 import { investmentRow, moveExpense, saveIncomeEntry, saveInvestmentRows } from '../lib/entryMoves'
 import { listRecurring, logRecurring } from '../lib/recurring'
 import { incomeSourceOptions } from '../lib/income'
@@ -53,13 +57,33 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
     return parseExpensePasteMode(text, pasteOpts, parseMode)
   }, [text, pasteOpts, parseMode])
 
+  const { settings } = useAppSettings()
+  const recorded = useRecordedEntries(valid.map((r) => r.date))
+  const repeats = useMemo(
+    () =>
+      findRepeats(
+        valid.map((r, id) => ({
+          id,
+          date: r.date,
+          amounts: [Number(r.amount)],
+          text: r.description,
+          category: r.category,
+          saved: isSavingsCategory(r.category, settings),
+        })),
+        recorded,
+      ),
+    [valid, recorded, settings],
+  )
+  const [skipRepeats, setSkipRepeats] = useState(true)
+  const chosen = skipRepeats ? valid.filter((_, id) => !repeats.has(id)) : valid
+
   const csvSample = `date,category,description,amount,payment_method\n${getCurrentMonth()}-15,${categories[0] || 'Groceries'},Coffee,12000,${paymentMethods[0] || 'Card'}`
 
   const handleImport = async () => {
-    if (!valid.length) return
+    if (!chosen.length) return
     setBusy(true)
     setErrMsg('')
-    const rows = valid.map(({ date, category, description, amount, payment_method }) => ({
+    const rows = chosen.map(({ date, category, description, amount, payment_method }) => ({
       date,
       category,
       description,
@@ -200,10 +224,23 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
             {invalid.length > 40 && <li>…and {invalid.length - 40} more</li>}
           </ul>
         )}
+        {repeats.size > 0 && (
+          <div className="item-ask" role="alert" style={{ marginTop: 10 }}>
+            <p>
+              <strong>{repeats.size} of these look{repeats.size === 1 ? 's' : ''} already recorded:</strong>{' '}
+              {[...repeats.keys()].slice(0, 5).map((id) => `${valid[id].description || valid[id].category} (UGX ${fmt(valid[id].amount)})`).join(', ')}
+              {repeats.size > 5 && ` and ${repeats.size - 5} more`}
+            </p>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <input type="checkbox" checked={skipRepeats} onChange={(e) => setSkipRepeats(e.target.checked)} style={{ width: 'auto' }} />
+              Leave {repeats.size === 1 ? 'it' : 'them'} out
+            </label>
+          </div>
+        )}
         {errMsg && <div style={{ color: 'var(--red)', fontSize: 13, marginTop: 10 }}>{errMsg}</div>}
         <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
-          <Btn onClick={() => void handleImport()} disabled={busy || !valid.length}>
-            {busy ? 'Importing…' : `Import ${valid.length} row(s)`}
+          <Btn onClick={() => void handleImport()} disabled={busy || !chosen.length}>
+            {busy ? 'Importing…' : `Import ${chosen.length} row(s)`}
           </Btn>
           <Btn variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
@@ -287,6 +324,16 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     )
     return r && !dismissedRoutes.includes(r.destination) ? r : null
   }, [canReroute, form, settings.investments_category, settings.emergency_category, bills, editing, dismissedRoutes])
+
+  const recorded = useRecordedEntries([form.date])
+  const repeat = useMemo(() => {
+    const amount = toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0
+    // A saved expense only has to be checked against savings: that's the pair that counts twice.
+    const entries = editing ? recorded.filter((e) => e.type === 'investment' || e.type === 'saving') : recorded
+    const text = form.description
+    const saved = isSavingsCategory(form.category, settings) || Boolean(suggestInvestment({ text }))
+    return findRepeat({ date: form.date, amounts: [amount], text, category: form.category, saved }, entries)
+  }, [editing, form, recorded, settings])
 
   const acceptRoute = async () => {
     const typed = Number(form.amount)
@@ -405,19 +452,15 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     const { data, error, offline } = await onAdd(fields)
     if (error) { setError(error.message); setSaving(false); return }
 
-    if (receiptFile && offline) {
-      setError('Saved on this device for now. Attach the receipt once it has synced.')
-      setSaving(false)
-      return
-    }
-    if (receiptFile && data?.id) {
+    // The expense is saved by now, so the form closes even if the receipt fails: pressing
+    // Add again would log it a second time.
+    if (receiptFile && offline) toast('Saved on this device for now. Attach the receipt once it has synced.')
+    if (receiptFile && !offline && data?.id) {
       try {
         const { path, name } = await uploadExpenseReceipt(receiptFile, data.id)
         await attachReceiptToExpense(data.id, path, name)
       } catch (uploadErr) {
-        setError(uploadErr.message || 'Expense saved but receipt upload failed.')
-        setSaving(false)
-        return
+        toast({ tone: 'error', message: `The expense is saved, but its receipt didn't upload. Attach it from the list. ${uploadErr.message || ''}`.trim() })
       }
     }
 
@@ -484,7 +527,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
             />
           )}
           <RouteSuggestion
-            suggestion={route}
+            suggestion={repeat ? null : route}
             editing={editing}
             busy={routing}
             onAccept={() => void acceptRoute()}
@@ -529,9 +572,12 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
               )}
             </div>,
           )}
+          <RepeatNote entry={repeat} question={editing ? 'If it’s the same money, delete this expense so it isn’t counted twice.' : undefined}>
+            {!editing && <button type="button" onClick={onClose} disabled={saving}>Don&apos;t add it</button>}
+          </RepeatNote>
           {error && <div style={{ color: 'var(--red)', fontSize: 12 }}>{error}</div>}
           <Btn onClick={handleSubmit} disabled={saving}>
-            {saving ? 'Saving…' : editing ? 'Save changes' : 'Add expense'}
+            {saving ? 'Saving…' : editing ? 'Save changes' : repeat ? 'Add it anyway' : 'Add expense'}
           </Btn>
         </div>
       </Card>
