@@ -6,6 +6,7 @@ import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
 import { useExpenses } from '../lib/hooks'
 import SpaceSelect from '../components/SpaceSelect'
+import RefillHelper from '../components/RefillHelper'
 import SplitFields from '../components/SplitFields'
 import AmountField from '../components/AmountField'
 import { HOME_CURRENCY, originalLabel, toStoredAmount } from '../lib/currency'
@@ -35,6 +36,8 @@ import { format, parseISO } from 'date-fns'
 import { confirmAction } from '../lib/confirm'
 
 const StatementCheckModal = lazy(() => import('../components/StatementCheckModal'))
+
+const localToday = () => format(new Date(), 'yyyy-MM-dd')
 
 function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   const [text, setText] = useState('')
@@ -210,8 +213,8 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   )
 }
 
-/** Add a new expense, or edit `initial` when it's given. */
-function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, paymentMethods }) {
+/** Add a new expense (starting from `prefill` when there is one), or edit `initial` when it's given. */
+function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, categories, paymentMethods }) {
   const editing = Boolean(initial)
   const today = new Date().toISOString().split('T')[0]
   const { user } = useAuth()
@@ -234,9 +237,9 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
         }
       : {
           date: today,
-          category: categories[0] ?? '',
-          description: '',
-          amount: '',
+          category: categories.includes(prefill?.category) ? prefill.category : categories[0] ?? '',
+          description: prefill?.description ?? '',
+          amount: prefill?.amount ?? '',
           currency: HOME_CURRENCY,
           rate: '',
           payment_method: paymentMethods[0] ?? 'Card',
@@ -342,7 +345,7 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
     }
   }
   // Once you pick a category yourself, suggestions stop changing it.
-  const [categoryTouched, setCategoryTouched] = useState(editing)
+  const [categoryTouched, setCategoryTouched] = useState(editing || Boolean(prefill))
   const [suggested, setSuggested] = useState(null)
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -355,6 +358,15 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
       description: value,
       category: !categoryTouched && tip ? tip.category : f.category,
     }))
+  }
+
+  // Items belong to the space you're in, so they only follow expenses saved there.
+  const tracksItems =
+    (targetSpaceId ?? null) === (activeSpaceId ?? null) && settings.budget.some((b) => b.items?.length)
+  const pickRefill = ({ category, description, price }) => {
+    setCategoryTouched(true)
+    setSuggested(null)
+    setForm((f) => ({ ...f, category, description, amount: f.amount || (price && f.currency === HOME_CURRENCY ? String(price) : '') }))
   }
 
   const handleSubmit = async () => {
@@ -460,6 +472,20 @@ function AddForm({ onAdd, onUpdate, initial = null, onClose, categories, payment
             </>
           ))}
           {field('Description', <input placeholder="e.g. Sugar, petrol, lunch at Java" value={form.description} onChange={e => setDescription(e.target.value)} />)}
+          {tracksItems && (
+            <RefillHelper
+              budget={settings.budget}
+              expense={{
+                id: initial?.id,
+                date: form.date,
+                category: form.category,
+                description: form.description,
+                amount: toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0,
+              }}
+              today={localToday()}
+              onPick={editing ? null : pickRefill}
+            />
+          )}
           <RouteSuggestion
             suggestion={route}
             editing={editing}
@@ -769,6 +795,7 @@ export default function Expenses() {
   const { activeSpace, activeSpaceId, memberName } = useSpace()
   const [searchParams, setSearchParams] = useSearchParams()
   const [showForm, setShowForm] = useState(false)
+  const [prefill, setPrefill] = useState(null)
   const toast = useToast()
   const [editingExpense, setEditingExpense] = useState(null)
   const [showScan, setShowScan] = useState(false)
@@ -780,14 +807,23 @@ export default function Expenses() {
   const [categoryFilter, setCategoryFilter] = useState('')
 
   useEffect(() => {
-    // Deep links: /expenses?add=1, ?scan=1, ?sms=1, ?statement=1, ?category=Groceries&month=2026-11, ?q=coffee
+    // Deep links: /expenses?add=1 (with &for=Groceries&what=Sugar 3 kg&amount=15000 to fill it in), ?scan=1, ?sms=1, ?statement=1, ?category=Groceries&month=2026-11, ?q=coffee
     // The URL is outside input that arrives after render, then gets cleared — an effect is right here.
     if (![...searchParams.keys()].length) return
     /* eslint-disable react-hooks/set-state-in-effect */
     if (searchParams.get('scan') === '1') setShowScan(true)
     if (searchParams.get('sms') === '1') setShowSms(true)
     if (searchParams.get('statement') === '1') setShowStatement(true)
-    if (searchParams.get('add') === '1') setShowForm(true)
+    if (searchParams.get('add') === '1') {
+      const what = searchParams.get('what')
+      const line = searchParams.get('for')
+      setPrefill(
+        what
+          ? { category: line, description: what.slice(0, 200), amount: String(Number(searchParams.get('amount')) || '') }
+          : null,
+      )
+      setShowForm(true)
+    }
     const cat = searchParams.get('category')
     if (cat) {
       setCategoryFilter(cat)
@@ -964,8 +1000,13 @@ export default function Expenses() {
 
       {showForm && (
         <AddForm
+          key={prefill?.description ?? 'new'}
+          prefill={prefill}
           onAdd={addExpenseWithToast}
-          onClose={() => setShowForm(false)}
+          onClose={() => {
+            setShowForm(false)
+            setPrefill(null)
+          }}
           categories={categories}
           paymentMethods={paymentMethods}
         />

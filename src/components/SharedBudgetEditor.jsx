@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { usePersonalSettings } from '../context/usePersonalSettings'
 import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
-import { normalizeBudget } from '../lib/sharedBudget'
+import { normalizeBudget, withoutItems } from '../lib/sharedBudget'
 import { saveSharedBudget } from '../lib/sharedProfiles'
 import { Btn } from './UI'
 import { confirmAction } from '../lib/confirm'
@@ -62,7 +62,7 @@ export default function SharedBudgetEditor({ profile }) {
         <div className="shared-actions">
           <Btn
             variant="ghost"
-            onClick={() => setRows(settings.budget.map((b) => ({ ...b, amount: String(b.amount) })))}
+            onClick={() => setRows(withoutItems(settings.budget).map((b) => ({ ...b, amount: String(b.amount) })))}
           >
             Start from my budget
           </Btn>

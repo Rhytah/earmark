@@ -23,9 +23,10 @@ const grouped = (n) => (n ? new Intl.NumberFormat('en-US').format(n) : '')
 /**
  * Add or edit one budget line: its name, kind, how often, the amount, and for
  * quarterly / yearly costs whether to spread them or pay when due.
+ * `itemsMonthly` is what the items tracked in it cost a month as planned.
  * `history` is { lastMonth, average } spent per month on this line, when known.
  */
-export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, onSave, onDelete, onClose, busy, error }) {
+export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, itemsMonthly = 0, onSave, onDelete, onClose, busy, error }) {
   // A line pre-filled from "Not in your budget" is still a new one.
   const isNew = isNewProp ?? !line
   const freshColor = COLORS.find((c) => !usedColors.includes(c)) || COLORS[0]
@@ -68,6 +69,7 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
   const pickMonth = (m) => setDueMonths(period === 'quarter' ? quarterlyMonths(m) : [m])
 
   const suggestions = [
+    itemsMonthly > 0 && { label: 'Your items', value: fromMonthly(itemsMonthly, period) },
     history?.lastMonth > 0 && { label: 'Last month', value: fromMonthly(history.lastMonth, period) },
     history?.average > 0 && { label: '3-month average', value: fromMonthly(history.average, period) },
   ].filter(Boolean)
