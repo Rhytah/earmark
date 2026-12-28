@@ -10,7 +10,7 @@ import { celebrateOnce } from '../lib/celebrate'
 import { hasFlag, setFlag } from '../lib/userFlags'
 import { categoryEmoji, DEFAULT_EMOJI } from '../lib/categoryEmoji'
 import { pickDashboardWin } from '../lib/dashboardWins'
-import { pickTopGoal, spendingAllowance } from '../lib/dashboardPace'
+import { pickTopGoal, spendingAllowance, spentSoFar } from '../lib/dashboardPace'
 import { isSavingsCategory, setAsideMoves, splitMoney, movesInMonth, netByLine, withSetAside } from '../lib/setAside'
 import { useSavingsGoals } from '../lib/useSavingsGoals'
 import { GOAL_STATUS, goalProgress } from '../lib/savingsProgress'
@@ -24,6 +24,7 @@ import { useSpendingGamification } from '../lib/useSpendingGamification'
 import SpendingProfileGame from '../components/SpendingProfileGame'
 // The chart library is big and the chart is behind a toggle: load it on demand.
 const BudgetChart = lazy(() => import('../components/DashboardBudgetChart'))
+import SpentTodaySection from '../components/SpentTodaySection'
 import SpendingInsightsCard from '../components/SpendingInsightsCard'
 import { buildSpendingInsights } from '../lib/spendingInsights'
 import TrackReminderBanner from '../components/TrackReminderBanner'
@@ -69,58 +70,6 @@ function monthMood({ month, used, income, remaining }) {
   if (usedPct < pace - 0.1) return { emoji: '🎉', text: `Ahead of pace — ${label} is ${Math.round(pace * 100)}% done, you've used ${Math.round(usedPct * 100)}%.` }
   if (usedPct <= pace + 0.1) return { emoji: '👍', text: `Right on pace for ${label}.` }
   return { emoji: '⚠️', text: `Spending faster than the month — ${Math.round(usedPct * 100)}% used with ${Math.round((1 - pace) * 100)}% of ${label} to go.` }
-}
-
-const usageColor = (pct) => (pct > 100 ? 'var(--red)' : pct > 85 ? 'var(--amber)' : 'var(--green)')
-
-/** One thick bar: share of the month's income used so far. */
-function UsageBar({ pct, used, income, money }) {
-  const clamped = Math.max(0, Math.min(100, pct))
-  return (
-    <div className="dashboard-usage">
-      <div
-        className="dashboard-usage-track"
-        role="progressbar"
-        aria-valuenow={Math.round(pct)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label="Share of income used"
-      >
-        <div className="dashboard-usage-fill" style={{ width: `${clamped}%`, background: usageColor(pct) }} />
-      </div>
-      <div className="dashboard-usage-foot">
-        <span style={{ color: usageColor(pct) }}>{Math.round(pct)}% used</span>
-        <span>
-          UGX {money(used)} of {money(income)}
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/** "Today" and "This week": what's left of the month spread over the days to go. */
-function AllowanceTiles({ allowance, money }) {
-  return (
-    <div className="dashboard-allowances" aria-label="What you can spend">
-      <AllowanceTile label="Today" {...allowance.day} money={money} />
-      <AllowanceTile label="This week" {...allowance.week} money={money} />
-    </div>
-  )
-}
-
-function AllowanceTile({ label, budget, spent, money }) {
-  const shown = useCountUp(budget)
-  const over = spent > budget
-  return (
-    <div className="dashboard-allowance">
-      <span className="dashboard-allowance-label">{label}</span>
-      <strong>UGX {money(shown)}</strong>
-      <small style={over ? { color: 'var(--red)' } : undefined}>
-        {over ? `over by ${money(spent - budget)}` : `spent ${money(spent)}`}
-      </small>
-      <ProgressBar value={spent} max={budget || 1} color="var(--accent)" height={6} />
-    </div>
-  )
 }
 
 /** The open savings goal closest to done. */
@@ -319,8 +268,6 @@ export default function Dashboard() {
   const hiddenCount = sortedCategories.length - CATEGORY_PREVIEW
   // Taking out more savings than went in leaves nothing used, not less than nothing.
   const incomeUsed = Math.max(0, used)
-  const usedPct = monthlyIncome > 0 ? (incomeUsed / monthlyIncome) * 100 : 0
-  const animatedRemaining = useCountUp(remaining)
   // Stat tiles are narrow on phones; use 3.45M-style amounts there.
   const money = (n) => (isNarrow ? compactFmt.format(n) : fmt(n))
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
@@ -329,6 +276,8 @@ export default function Dashboard() {
     () => (loading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses: spending })),
     [loading, month, monthlyIncome, remaining, spending],
   )
+
+  const soFar = useMemo(() => spentSoFar({ month, expenses: spending }), [month, spending])
 
   const topGoal = useMemo(() => pickTopGoal(goals, (g) => goalProgress(g, g.savings_contributions)), [goals])
   // Open goals, closest to done first — the places a leftover can go.
@@ -390,23 +339,28 @@ export default function Dashboard() {
             {greetingFor()}
             {firstName ? `, ${firstName}` : ''} <span className="wave" aria-hidden>👋</span>
           </h1>
+          {!loading && monthlyIncome > 0 && (
+            <p className="page-subtitle">
+              <span aria-hidden>{mood.emoji}</span> {mood.text}
+            </p>
+          )}
         </div>
         <div className="page-header-actions">
           <MonthPicker value={month} onChange={setMonth} />
         </div>
       </header>
 
-      {/* 1 · Overview: how the month is going, in one card. */}
+      {/* 1 · Overview: how much today, how much this week, how much remains. */}
+      <SpentTodaySection
+        soFar={soFar}
+        allowance={allowance}
+        monthLabel={monthLabel}
+        monthSpent={totalSpend}
+        income={monthlyIncome}
+        remaining={remaining}
+        loading={loading}
+      />
       <Card className="dashboard-hero">
-        <div className="dashboard-hero-label">{remaining < 0 ? 'Over your income by' : 'Left to spend'}</div>
-        <div className="dashboard-hero-amount" style={{ color: remaining < 0 ? 'var(--red)' : 'var(--green)' }}>
-          UGX {fmt(Math.abs(animatedRemaining))}
-        </div>
-        <p className="dashboard-hero-mood">
-          <span aria-hidden>{mood.emoji}</span> {mood.text}
-        </p>
-        {monthlyIncome > 0 && <UsageBar pct={usedPct} used={incomeUsed} income={monthlyIncome} money={money} />}
-        {allowance && <AllowanceTiles allowance={allowance} money={money} />}
         <div className="dashboard-hero-stats">
           <Link to="/income" className="dashboard-hero-stat">
             <span>
