@@ -36,7 +36,7 @@ export default function CategoryDonut({ categories, month, budget = [] }) {
   const total = useMemo(() => categories.reduce((s, c) => s + (Number(c.total) || 0), 0), [categories])
   const slices = rows.slice(0, PIE_SLICES)
   const focus = rows.find((r) => r.name === active)
-  const shown = useCountUp(focus ? focus.value : total, 500)
+  const shown = useCountUp(focus ? focus.value : total, 800)
 
   const linkFor = (name) => `/expenses?category=${encodeURIComponent(name)}&month=${month}`
   // Touch has no hover: the first tap lights a slice up, the second opens it.

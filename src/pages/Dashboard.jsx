@@ -168,7 +168,7 @@ function WinCard({ win, onDismiss }) {
   const [leaving, setLeaving] = useState(false)
   const close = () => {
     setLeaving(true)
-    setTimeout(onDismiss, 220)
+    setTimeout(onDismiss, 350)
   }
   return (
     <div className={`dashboard-win dashboard-win--${win.id}${leaving ? ' is-leaving' : ''}`} role="status">

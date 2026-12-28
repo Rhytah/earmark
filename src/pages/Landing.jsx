@@ -72,7 +72,7 @@ function usePreviewToast() {
   const [index, setIndex] = useState(0)
   useEffect(() => {
     if (reducedMotion()) return undefined
-    const id = setInterval(() => setIndex((i) => (i + 1) % PREVIEW_TOASTS.length), 3400)
+    const id = setInterval(() => setIndex((i) => (i + 1) % PREVIEW_TOASTS.length), 5200)
     return () => clearInterval(id)
   }, [])
   return index
@@ -104,8 +104,8 @@ function useReveal() {
 function AppPreview() {
   const r = 26
   const c = 2 * Math.PI * r
-  const amount = useCountUp(1222000, 1400)
-  const pct = useCountUp(65, 1200)
+  const amount = useCountUp(1222000, 2200)
+  const pct = useCountUp(65, 1900)
   const toast = usePreviewToast()
   const month = new Date().toLocaleString('en-US', { month: 'long' })
   return (

@@ -34,7 +34,7 @@ export function ProgressBar({ value, max, color = 'var(--accent)', height = 6, s
             width: `${Number.isFinite(pct) ? pct : 0}%`,
             background: over ? 'var(--red)' : color,
             borderRadius: 99,
-            transition: 'width 0.45s var(--ease)',
+            transition: 'width 0.7s var(--ease)',
           }}
         />
       </div>
