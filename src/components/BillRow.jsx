@@ -3,25 +3,30 @@ import { format, parseISO } from 'date-fns'
 import { Repeat } from 'lucide-react'
 import { useToast } from '../context/toastContext'
 import { fmt } from '../lib/constants'
-import { FREQUENCIES, dueLabel, logRecurring, skipRecurring } from '../lib/recurring'
+import { FREQUENCIES, dueLabel, skipRecurring } from '../lib/recurring'
+import { useBillPayment } from '../lib/useBillPayment'
 import { Btn } from './UI'
 
 /** One recurring item with Paid / Skip. days: from groupBills (null for paused items). */
 export default function BillRow({ item, actions = null }) {
   const toast = useToast()
-  const [busy, setBusy] = useState(false)
+  const { pay, busy: paying } = useBillPayment()
+  const [skipping, setSkipping] = useState(false)
+  const busy = paying || skipping
   const [amount, setAmount] = useState(null) // editing this time's amount
 
-  const run = async (fn, message) => {
-    setBusy(true)
+  const payNow = async (value = null) => {
+    if (await pay(item, value)) setAmount(null)
+  }
+  const skip = async () => {
+    setSkipping(true)
     try {
-      await fn()
-      toast(message)
-      setAmount(null)
+      await skipRecurring(item)
+      toast(`Skipped ${item.name} this time`)
     } catch (err) {
       toast({ tone: 'error', message: err.message })
     } finally {
-      setBusy(false)
+      setSkipping(false)
     }
   }
 
@@ -63,23 +68,31 @@ export default function BillRow({ item, actions = null }) {
                 aria-label="Amount this time"
                 style={{ width: 120 }}
               />
-              <Btn size="sm" disabled={busy || !(Number(amount) > 0)} onClick={() => void run(() => logRecurring(item, Number(amount)), `Logged ${item.name}`)}>
+              <Btn size="sm" disabled={busy || !(Number(amount) > 0)} onClick={() => void payNow(Number(amount))}>
                 Save
               </Btn>
             </>
           ) : (
             <>
-              <Btn size="sm" disabled={busy} onClick={() => void run(() => logRecurring(item), `Logged ${item.name} · UGX ${fmt(item.amount)}`)}>
+              <Btn size="sm" disabled={busy} onClick={() => void payNow()}>
                 {income ? 'Received' : 'Paid'}
               </Btn>
               <button type="button" className="inline-link" onClick={() => setAmount(String(item.amount))} disabled={busy}>
                 Different amount
               </button>
-              <button type="button" className="inline-link" onClick={() => void run(() => skipRecurring(item), `Skipped ${item.name} this time`)} disabled={busy}>
+              <button type="button" className="inline-link" onClick={() => void skip()} disabled={busy}>
                 Skip
               </button>
             </>
           )}
+        </div>
+      )}
+      {/* Not nearly due yet, but you can still pay ahead. */}
+      {item.days != null && item.days > item.remind_days_before && (
+        <div className="bill-row-actions">
+          <button type="button" className="inline-link" onClick={() => void payNow()} disabled={busy}>
+            {income ? 'Received early' : 'Paid early'}
+          </button>
         </div>
       )}
       {actions && <div className="bill-row-tools">{actions}</div>}

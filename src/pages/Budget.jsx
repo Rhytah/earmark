@@ -1,4 +1,5 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, PieChart, Plus } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { usePersonalSettings } from '../context/usePersonalSettings'
@@ -15,9 +16,13 @@ import { previousMonth } from '../lib/monthReview'
 import { normalizeBudget } from '../lib/sharedBudget'
 import { saveSharedBudget } from '../lib/sharedProfiles'
 import { ITEM_HISTORY_MONTHS, deleteItem, monthlyCost, normalizeItems, plural, saveItem, trackBudgetItems } from '../lib/budgetItems'
+import { billsByLine, lineForBills, withoutLine } from '../lib/budgetBills'
+import { useBills } from '../lib/useBills'
+import { FREQUENCIES } from '../lib/recurringSchedule'
 import { confirmAction } from '../lib/confirm'
 import { Card, Spinner } from '../components/UI'
 import BudgetLineSheet from '../components/BudgetLineSheet'
+import { LineBillsSummary } from '../components/LineBills'
 import BudgetItems from '../components/BudgetItems'
 import BudgetItemSheet from '../components/BudgetItemSheet'
 
@@ -36,6 +41,8 @@ function readView() {
   }
 }
 
+const frequencyLabel = (bill) => FREQUENCIES.find((f) => f.value === bill.frequency)?.label.toLowerCase() ?? ''
+
 /** When a due bill next lands, from a month ('YYYY-MM'). */
 function nextDue(line, fromYm) {
   const l = normalizeLine(line)
@@ -45,7 +52,7 @@ function nextDue(line, fromYm) {
   return MONTH_SHORT[next - 1]
 }
 
-function LineRow({ row, view, rangeStartYm, items, onOpen }) {
+function LineRow({ row, view, rangeStartYm, items, bills, onOpen }) {
   const { line, planned, spent, left, over, pct } = row
   const l = normalizeLine(line)
   const savings = line.type === 'savings'
@@ -78,6 +85,7 @@ function LineRow({ row, view, rangeStartYm, items, onOpen }) {
                   : `UGX ${fmt(left)} left`}
           </span>
         </span>
+        {bills && <LineBillsSummary row={bills} left={left} />}
         {items && (
           <span className={`item-note${items.due ? ' is-warn' : ''}`}>
             {plural(items.count, 'item')}
@@ -149,6 +157,26 @@ export default function Budget() {
     const income = (expected > 0 ? expected : logged) + sumCarriedOver(entries)
     return { ...buildBudgetView({ budget, range, spentByCategory, income }), incomeIsLogged: !(expected > 0) }
   }, [expenses, entries, transactions, budget, range, settings, activeSpaceId])
+
+  const { bills, error: billsError } = useBills()
+  const billRows = useMemo(() => {
+    // The view's own expenses plus recent ones, so a bill paid just before the view started still counts as paid.
+    const seen = new Map([...history, ...expenses].map((e) => [e.id, e]))
+    return billsByLine({ bills, budget, expenses: [...seen.values()], range, today: today() })
+  }, [bills, budget, history, expenses, range])
+  const noLine = useMemo(() => withoutLine(model.offBudget, bills, budget), [model.offBudget, bills, budget])
+
+  // /budget?line=Rent (from Bills) opens that line, or a new one for bills that have none.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const wanted = searchParams.get('line')
+  useEffect(() => {
+    if (!wanted || personal.loading || bills === null) return
+    const line = budget.find((b) => b.category === wanted)
+    const missing = noLine.find((o) => o.category === wanted && o.bills.length)
+    if (line) setEditing({ line })
+    else if (missing) setEditing({ line: null, preset: lineForBills(wanted, missing.bills) })
+    setSearchParams({}, { replace: true })
+  }, [wanted, personal.loading, bills, budget, noLine, setSearchParams])
 
   const historyFor = useCallback(
     (name) => {
@@ -370,6 +398,12 @@ export default function Budget() {
             <small>Spent so far</small>
             <b className={spent > planned ? 'budget-over' : ''}>UGX {fmt(spent)}</b>
           </div>
+          {!loading && !historyLoading && billRows.toPay > 0 && (
+            <div>
+              <small>Bills to pay</small>
+              <b>UGX {fmt(billRows.toPay)}</b>
+            </div>
+          )}
         </div>
         <div className="budget-summary-bars">
           <span className="budget-bar budget-bar--lg" title="Planned out of income">
@@ -390,6 +424,8 @@ export default function Budget() {
           You’re editing {activeSpace.name}’s shared budget. Everyone in it plans against these lines.
         </p>
       )}
+
+      {billsError && <p className="budget-note">Couldn’t load your bills, so they’re not shown here: {billsError}</p>}
 
       {loading ? (
         <Spinner />
@@ -416,6 +452,7 @@ export default function Budget() {
                     row={row}
                     view={view}
                     rangeStartYm={startYm}
+                    bills={historyLoading ? null : billRows.byLine[row.line.category]}
                     items={historyLoading ? null : itemsByLine[row.line.category]}
                     onOpen={open}
                   />
@@ -424,34 +461,43 @@ export default function Budget() {
             </section>
           ))}
 
-          {model.offBudget.length > 0 && (
+          {noLine.length > 0 && (
             <section className="budget-group budget-group--off" aria-labelledby="budget-off">
               <div className="budget-group-head">
                 <div>
                   <h2 id="budget-off">Not in your budget</h2>
-                  <p>Spending in categories without a line. Add one to plan for it.</p>
+                  <p>Spending and bills in categories without a line. Add one to plan for them.</p>
                 </div>
                 <span>UGX {fmt(model.offBudgetTotal)}</span>
               </div>
               <div className="budget-lines">
-                {model.offBudget.map((o) => (
+                {noLine.map((o) => (
                   <button
                     key={o.category}
                     type="button"
                     className="budget-line budget-line--off"
                     onClick={() => {
                       setError('')
-                      setEditing({ line: null, preset: o.category })
+                      setEditing({
+                        line: null,
+                        preset: o.bills.length
+                          ? lineForBills(o.category, o.bills)
+                          : { category: o.category, type: 'variable', amount: 0 },
+                      })
                     }}
                   >
                     <span className="budget-line-emoji" aria-hidden>{categoryEmoji(o.category)}</span>
                     <span className="budget-line-main">
                       <span className="budget-line-top">
                         <strong>{o.category}</strong>
-                        <span className="budget-line-planned">UGX {fmt(o.spent)}</span>
+                        {o.spent > 0 && <span className="budget-line-planned">UGX {fmt(o.spent)}</span>}
                       </span>
                       <span className="budget-line-bottom">
-                        <span>spent {range.view === 'month' ? 'this month' : `this ${per.label.toLowerCase()}`}</span>
+                        <span>
+                          {o.bills.length
+                            ? o.bills.map((b) => `${b.name}, UGX ${fmt(b.amount)} ${frequencyLabel(b)}`).join(' · ')
+                            : `spent this ${per.label.toLowerCase()}`}
+                        </span>
                         <span className="budget-left">
                           <Plus size={13} /> Add as a line
                         </span>
@@ -477,12 +523,13 @@ export default function Budget() {
 
       {editing && (
         <BudgetLineSheet
-          key={editing.line?.category ?? editing.preset ?? 'new'}
-          line={editing.line ?? (editing.preset ? { category: editing.preset, type: 'variable', amount: 0 } : null)}
+          key={editing.line?.category ?? editing.preset?.category ?? 'new'}
+          line={editing.line ?? editing.preset ?? null}
           isNew={!editing.line}
           usedColors={budget.map((b) => b.color)}
+          bills={editing.line && !historyLoading ? billRows.byLine[editing.line.category] : null}
           itemsMonthly={normalizeItems(editing.line?.items).reduce((s, i) => s + monthlyCost(i), 0)}
-          history={historyFor(editing.line?.category ?? editing.preset)}
+          history={historyFor(editing.line?.category ?? editing.preset?.category)}
           busy={busy}
           error={error}
           onSave={save}
