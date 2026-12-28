@@ -44,7 +44,8 @@ export function rowToSettings(row) {
   if (!row) return { ...DEFAULT_APP_SETTINGS }
   return {
     app_title: row.app_title ?? DEFAULT_APP_SETTINGS.app_title,
-    salary: Number(row.salary) || DEFAULT_APP_SETTINGS.salary,
+    // 0 is a real answer (no salary any more), not a missing one.
+    salary: row.salary == null ? DEFAULT_APP_SETTINGS.salary : Math.max(0, Number(row.salary) || 0),
     extra_income: normalizeExtraIncome(row.extra_income),
     budget: Array.isArray(row.budget) ? row.budget : DEFAULT_APP_SETTINGS.budget,
     payment_methods: Array.isArray(row.payment_methods)

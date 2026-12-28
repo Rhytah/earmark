@@ -1,3 +1,4 @@
+import { planReminderPrefs } from './planReminders'
 import { supabase } from './supabase'
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -10,6 +11,7 @@ export function normalizeTrackingReminders(raw) {
     time: '20:00',
     days: [0, 1, 2, 3, 4, 5, 6],
     last_sent_at: null,
+    ...planReminderPrefs(),
   }
   if (!raw || typeof raw !== 'object') return { ...defaults }
 
@@ -24,6 +26,7 @@ export function normalizeTrackingReminders(raw) {
     time,
     days: days.length ? days : defaults.days,
     last_sent_at: raw.last_sent_at ?? raw.lastSentAt ?? null,
+    ...planReminderPrefs(raw),
   }
 }
 

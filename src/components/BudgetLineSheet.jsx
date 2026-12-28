@@ -9,9 +9,11 @@ import {
   canBeDue,
   fromMonthly,
   monthlyAverage,
+  monthOverride,
   normalizeLine,
   periodInfo,
   quarterlyMonths,
+  withMonthOverride,
 } from '../lib/budgetPeriods'
 import { BUDGET_GROUPS, nextLineColor } from '../lib/budgetEdits'
 import { amountToCover } from '../lib/budgetBills'
@@ -25,9 +27,10 @@ const grouped = (n) => (n ? new Intl.NumberFormat('en-US').format(n) : '')
  * quarterly / yearly costs whether to spread them or pay when due.
  * `bills` is the line's row from billsByLine, when it has recurring bills.
  * `itemsMonthly` is what the items tracked in it cost a month as planned.
+ * `ownMonth` is { ym, label } when that month has its own amount instead of this plan.
  * `history` is { lastMonth, average } spent per month on this line, when known.
  */
-export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, itemsMonthly = 0, bills = null, onSave, onDelete, onClose, busy, error }) {
+export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, itemsMonthly = 0, bills = null, ownMonth = null, onSave, onDelete, onClose, busy, error }) {
   // A line pre-filled from "Not in your budget" is still a new one.
   const isNew = isNewProp ?? !line
   const freshColor = nextLineColor(usedColors)
@@ -39,6 +42,7 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
       period_amount: 0,
     },
   )
+  const [ownAmount, setOwnAmount] = useState(() => (ownMonth ? new Intl.NumberFormat('en-US').format(monthOverride(line, ownMonth.ym)) : ''))
   const [name, setName] = useState(start.category)
   const [type, setType] = useState(start.type || 'variable')
   const [period, setPeriod] = useState(start.period)
@@ -83,7 +87,8 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
   const submit = (e) => {
     e.preventDefault()
     onSave({
-      ...(line || {}),
+      // Emptied, the month goes back to the usual plan.
+      ...(ownMonth ? withMonthOverride(line, ownMonth.ym, ownAmount === '' ? null : toNumber(ownAmount)) : line || {}),
       category: name,
       type,
       color: start.color || freshColor,
@@ -157,8 +162,17 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
           </div>
         </div>
 
+        {ownMonth && (
+          <label className="budget-field">
+            <span>Just {ownMonth.label} (empty it to use the usual plan)</span>
+            <div className="budget-amount-input">
+              <em>UGX</em>
+              <input inputMode="numeric" value={ownAmount} onChange={(e) => setOwnAmount(e.target.value === '0' ? '0' : grouped(toNumber(e.target.value)))} />
+            </div>
+          </label>
+        )}
         <label className="budget-field budget-sheet-amount">
-          <span>Amount {per}</span>
+          <span>{ownMonth ? 'Usual amount' : 'Amount'} {per}</span>
           <div className="budget-amount-input">
             <em>UGX</em>
             <input inputMode="numeric" value={amount} onChange={(e) => setAmount(grouped(toNumber(e.target.value)))} placeholder="0" />

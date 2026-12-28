@@ -49,7 +49,10 @@ export function upsertLine(budget, original, line) {
   const i = original === null ? -1 : budget.findIndex((b) => same(b.category, original))
   const next = [...budget]
   if (i === -1) next.push(saved)
-  else next[i] = { ...budget[i], ...saved }
+  else {
+    const { months: _months, ...old } = budget[i]
+    next[i] = { ...old, ...saved }
+  }
   return { budget: next }
 }
 

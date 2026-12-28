@@ -32,10 +32,12 @@ const TAB_IDS = SETTINGS_TABS.map((t) => t.id)
 import { createExtraIncomeRow, incomeSummary } from '../lib/income'
 import {
   DAY_LABELS,
+  normalizeTrackingReminders,
   notificationPermission,
   notificationsSupported,
   requestNotificationPermission,
 } from '../lib/trackingReminders'
+import { requestReminderPermission } from '../lib/billReminders'
 
 const BUDGET_TYPES = ['fixed', 'variable', 'savings']
 
@@ -246,6 +248,19 @@ export default function Settings() {
     setMessage('Form reset to generic defaults — press Save to write them to the database.')
   }
 
+  const allowPlanReminders = async () => {
+    const result = await requestReminderPermission().catch(() => 'unsupported')
+    if (result === 'granted') window.dispatchEvent(new CustomEvent('earmark:reminders-enabled'))
+    toast(
+      result === 'granted'
+        ? 'Notifications are on'
+        : result === 'unsupported'
+          ? 'This browser can’t show notifications'
+          : 'Notifications are blocked. Turn them on for Earmark in your phone or browser settings.',
+    )
+  }
+
+  const planReminders = normalizeTrackingReminders(draft.tracking_reminders)
   const updateTrackingReminders = (patch) => {
     setDraft((d) => ({
       ...d,
@@ -637,6 +652,39 @@ export default function Settings() {
               ))}
             </div>
           )}
+        </Card>
+        <Card style={{ marginBottom: '1rem' }}>
+          <SectionTitle>Refill and savings reminders</SectionTitle>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 12, lineHeight: 1.5 }}>
+            In the phone app these arrive even when Earmark is closed. In a browser you see them when you open it. Allow
+            notifications to get them; Home shows what&apos;s due either way.
+          </p>
+          <div style={{ display: 'grid', gap: 14 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+              <input type="checkbox" checked={planReminders.refills} onChange={(e) => updateTrackingReminders({ refills: e.target.checked })} />
+              Remind me when an item in my budget is about to run out
+            </label>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
+              <input type="checkbox" checked={planReminders.savings} onChange={(e) => updateTrackingReminders({ savings: e.target.checked })} />
+              Remind me to set aside what I planned to save
+            </label>
+            <div style={{ ...fieldStyle, maxWidth: 220 }}>
+              <label style={labelStyle} htmlFor="savings-day">Day of the month to remind me</label>
+              <select
+                id="savings-day"
+                value={planReminders.savings_day}
+                onChange={(e) => updateTrackingReminders({ savings_day: Number(e.target.value) })}
+                disabled={!planReminders.savings}
+              >
+                {Array.from({ length: 28 }, (_, i) => (
+                  <option key={i + 1} value={i + 1}>{i + 1}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Btn variant="ghost" size="sm" onClick={() => void allowPlanReminders()}>Allow notifications</Btn>
+            </div>
+          </div>
         </Card>
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>Tracking reminders</SectionTitle>

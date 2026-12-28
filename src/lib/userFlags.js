@@ -43,6 +43,21 @@ export function setFlag(key) {
     // storage unavailable — the account copy still holds it
   }
   remote[key] = Date.now()
+  push()
+}
+
+/** Undo a mark, so its card shows again. */
+export function clearFlag(key) {
+  try {
+    localStorage.removeItem(LOCAL_PREFIX + key)
+  } catch {
+    // storage unavailable
+  }
+  delete remote[key]
+  push()
+}
+
+function push() {
   clearTimeout(pushTimer)
   // Several marks in a row (e.g. dismissing a few rows) go up together.
   pushTimer = setTimeout(() => {

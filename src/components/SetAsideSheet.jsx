@@ -34,8 +34,9 @@ const grouped = (text) => {
  *
  * @param {string}  to   'emergency', 'goal:<id>', 'asset:<name>' or '' to ask
  * @param {boolean} out  start on "Take out"
+ * @param {number}  amount  filled in to start with
  */
-export default function SetAsideSheet({ to = '', out: startOut = false, onClose }) {
+export default function SetAsideSheet({ to = '', out: startOut = false, amount: startAmount = 0, onClose }) {
   const { settings } = useAppSettings()
   const { activeSpaceId, activeSpace } = useSpace()
   const toast = useToast()
@@ -46,7 +47,7 @@ export default function SetAsideSheet({ to = '', out: startOut = false, onClose 
   const [out, setOut] = useState(startOut)
   const [choice, setChoice] = useState(to)
   const [newName, setNewName] = useState('')
-  const [amount, setAmount] = useState('')
+  const [amount, setAmount] = useState(() => grouped(startAmount))
   const [date, setDate] = useState(() => localDay(new Date()))
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)

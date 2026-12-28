@@ -31,6 +31,9 @@ import SettleUpCard from '../components/SettleUpCard'
 import UpcomingBillsCard from '../components/UpcomingBillsCard'
 import MonthReviewCard from '../components/MonthReviewCard'
 import LeftoverCard from '../components/LeftoverCard'
+import IncomeChangeCard from '../components/IncomeChangeCard'
+import { RefillsDueCard, SetAsideDueCard } from '../components/PlanDueCards'
+import { savingsToGo } from '../lib/planReminders'
 import { previousMonth } from '../lib/monthReview'
 import { Card, ProgressBar, SectionTitle, Badge, MonthPicker, Spinner } from '../components/UI'
 
@@ -237,6 +240,12 @@ export default function Dashboard() {
     [expenses, moves, settings],
   )
   const remaining = monthlyIncome - used
+  // Your own plan this month: what the cards about it are for.
+  const ownMonth = !activeSpaceId && month === getCurrentMonth()
+  const toGo = useMemo(
+    () => (loading ? [] : savingsToGo({ budget: settings.budget, month, expenses, moves })),
+    [loading, settings.budget, month, expenses, moves],
+  )
 
   const { byCategory, chartData, otherSpend, offBudget } = useMemo(() => {
 
@@ -450,9 +459,21 @@ export default function Dashboard() {
             <LeftoverCard key={month} fromMonth={month} intoMonth={getCurrentMonth()} viewing goals={openGoals} allGoals={goals} />
           )
         )}
+        {ownMonth && <IncomeChangeCard />}
         <TrackReminderBanner />
         {activeSpace && <SettleUpCard profile={activeSpace} compact />}
         <UpcomingBillsCard />
+        {ownMonth && (
+          <SetAsideDueCard
+            toGo={toGo}
+            month={month}
+            paid={income.hasLogged}
+            settings={settings}
+            goals={goals}
+            transactions={transactions}
+          />
+        )}
+        {ownMonth && <RefillsDueCard budget={settings.budget} />}
         {month === getCurrentMonth() && new Date().getDate() <= 7 && (
           <MonthReviewCard month={previousMonth(month)} compact />
         )}
