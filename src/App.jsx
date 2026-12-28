@@ -31,6 +31,7 @@ import { useAdminRole } from './lib/adminService'
 import { Spinner } from './components/UI'
 import { useGoogleSheetSync } from './lib/useGoogleSheetSync'
 import TrackingReminderRunner from './components/TrackingReminderRunner'
+import PlanReminderRunner from './components/PlanReminderRunner'
 import ToastProvider from './components/ToastProvider'
 import ConfettiHost from './components/ConfettiHost'
 import ConfirmHost from './components/ConfirmHost'
@@ -106,6 +107,7 @@ function AppRoutes({ theme, onToggleTheme }) {
       <SharedInvitePrompt />
       <SharedLiveUpdates />
       <RecurringRunner />
+      <PlanReminderRunner />
       <OfflineSync />
       <div className="app-shell">
         <Nav theme={theme} onToggleTheme={onToggleTheme} isAdmin={Boolean(adminRole)} />

@@ -29,12 +29,13 @@ export function normalizeBudget(raw) {
     .filter((b) => b.category)
 }
 
-/** Budget lines without the items tracked in them. */
+/** Budget lines without what follows your own money: tracked items and one-month amounts. */
 export function withoutItems(budget) {
   return (budget || []).map((line) => {
-    if (!line.items) return line
+    if (!line.items && !line.months) return line
     const copy = { ...line }
     delete copy.items
+    delete copy.months
     return copy
   })
 }

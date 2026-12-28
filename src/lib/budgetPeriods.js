@@ -4,6 +4,9 @@
  *
  * A quarterly or yearly line is either spread (set a share aside every month) or due
  * (the whole amount lands in the months listed in `due_months`, 1 = January).
+ *
+ * `months` holds amounts for single months that differ from the usual plan
+ * ({ '2026-12': 350000 }), for a month when income was different.
  */
 
 export const PERIODS = [
@@ -34,6 +37,31 @@ export function quarterlyMonths(start) {
 function cleanMonths(raw) {
   if (!Array.isArray(raw)) return []
   return [...new Set(raw.map(Number).filter((m) => Number.isInteger(m) && m >= 1 && m <= 12))].sort((a, b) => a - b)
+}
+
+/** Single-month amounts, newest 24 kept. */
+function cleanOverrides(raw) {
+  if (!raw || typeof raw !== 'object') return {}
+  return Object.fromEntries(
+    Object.entries(raw)
+      .filter(([ym, n]) => /^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && n !== null && Number(n) >= 0)
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 24)
+      .map(([ym, n]) => [ym, Math.round(Number(n))]),
+  )
+}
+
+/** What a line plans for just this month, or null when it follows the usual plan. */
+export const monthOverride = (line, ym) => cleanOverrides(line?.months)[ym] ?? null
+
+/** Give a line its own amount for one month, or (null) put it back on the usual plan. */
+export function withMonthOverride(line, ym, amount) {
+  const months = { ...line.months }
+  delete months[ym]
+  if (amount !== null) months[ym] = amount
+  const kept = cleanOverrides(months)
+  const { months: _old, ...rest } = line
+  return Object.keys(kept).length ? { ...rest, months: kept } : rest
 }
 
 /** Fill in the period fields; a line saved before periods existed is a monthly line. */
@@ -74,6 +102,12 @@ const monthNumber = (ym) => Number(String(ym).slice(5, 7))
 
 /** What a line plans for one month ('YYYY-MM'): a due bill only counts in its due months. */
 export function amountForMonth(line, ym) {
+  const own = monthOverride(line, ym)
+  return own ?? usualForMonth(line, ym)
+}
+
+/** The usual plan for a month, whatever was set for just that month. */
+export function usualForMonth(line, ym) {
   const l = normalizeLine(line)
   if (l.timing === 'due') return l.due_months.includes(monthNumber(ym)) ? l.period_amount : 0
   return monthlyAverage(l)
@@ -161,6 +195,8 @@ export function periodRange(view, anchor) {
 
 // Unrounded, so twelve months of a weekly line add up to exactly 52 weeks.
 function exactForMonth(l, ym) {
+  const own = monthOverride(l, ym)
+  if (own !== null) return own
   if (l.timing === 'due') return l.due_months.includes(monthNumber(ym)) ? l.period_amount : 0
   return l.period_amount * periodInfo(l.period).perMonth
 }
@@ -169,7 +205,7 @@ function exactForMonth(l, ym) {
 export function amountForRange(line, range) {
   const l = normalizeLine(line)
   if (range.view === 'week') {
-    if (l.period === 'week') return l.period_amount
+    if (l.period === 'week' && range.months.every((ym) => monthOverride(l, ym) === null)) return l.period_amount
     // A week takes its days' share of each month it touches.
     let sum = 0
     for (const [ym, days] of Object.entries(range.daysByMonth)) {

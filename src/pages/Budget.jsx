@@ -8,13 +8,15 @@ import { useToast } from '../context/toastContext'
 import { useExpensesHistory, useExpensesRange, useIncomeRange, useInvestmentsRange } from '../lib/hooks'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { categoryEmoji } from '../lib/categoryEmoji'
-import { PERIODS, describeLine, normalizeLine, periodInfo, periodRange, MONTH_SHORT } from '../lib/budgetPeriods'
+import { PERIODS, describeLine, monthOverride, normalizeLine, periodInfo, periodRange, MONTH_SHORT } from '../lib/budgetPeriods'
 import { buildBudgetView, lineInUse, removeLine, renameBudgetReferences, upsertLine } from '../lib/budgetEdits'
 import { renameCategoryEverywhere } from '../lib/budgetRename'
 import { incomeSummary, sumCarriedOver, sumLoggedIncome } from '../lib/income'
-import { previousMonth } from '../lib/monthReview'
+import { monthBounds, previousMonth } from '../lib/monthReview'
 import { GOALS_LINE, setAsideMoves, withSetAside } from '../lib/setAside'
 import { useSavingsGoals } from '../lib/useSavingsGoals'
+import { hasOwnPlan, incomeForRange, usualPlan } from '../lib/incomePlan'
+import IncomeChangeCard from '../components/IncomeChangeCard'
 import { normalizeBudget } from '../lib/sharedBudget'
 import { saveSharedBudget } from '../lib/sharedProfiles'
 import { ITEM_HISTORY_MONTHS, deleteItem, monthlyCost, normalizeItems, plural, saveItem, trackBudgetItems } from '../lib/budgetItems'
@@ -59,7 +61,8 @@ function LineRow({ row, view, rangeStartYm, items, bills, onOpen }) {
   const { line, planned, spent, left, over, pct } = row
   const l = normalizeLine(line)
   const savings = line.type === 'savings'
-  const showHow = l.period !== view || l.timing === 'due'
+  const own = view === 'month' ? monthOverride(line, rangeStartYm) : null
+  const showHow = own === null && (l.period !== view || l.timing === 'due')
   const due = planned === 0 ? nextDue(line, rangeStartYm) : null
   return (
     <button type="button" className={`budget-line${over ? ' is-over' : ''}`} onClick={() => onOpen(line)}>
@@ -88,6 +91,7 @@ function LineRow({ row, view, rangeStartYm, items, bills, onOpen }) {
                   : `UGX ${fmt(left)} left`}
           </span>
         </span>
+        {own !== null && <span className="item-note">Just this month · usually UGX {fmt(l.period_amount)} {periodInfo(l.period).per}</span>}
         {bills && <LineBillsSummary row={bills} left={left} />}
         {items && (
           <span className={`item-note${items.due ? ' is-warn' : ''}`}>
@@ -127,7 +131,14 @@ export default function Budget() {
   const isCurrent = today() >= range.start && today() <= range.end
   const budget = settings.budget
   const { expenses, loading } = useExpensesRange(range.start, range.end)
-  const { entries } = useIncomeRange(range.start, range.end)
+  // Whole months, so a week knows what its month's income looks like.
+  const incomeStart = monthBounds(range.months[0]).start
+  const incomeEnd = monthBounds(range.months[range.months.length - 1]).end
+  const { entries: monthEntries } = useIncomeRange(incomeStart, incomeEnd)
+  const entries = useMemo(
+    () => monthEntries.filter((e) => String(e.date) >= range.start && String(e.date) <= range.end),
+    [monthEntries, range],
+  )
   const { transactions } = useInvestmentsRange(range.start, range.end)
   const { goals } = useSavingsGoals()
   const lastMonth = previousMonth(getCurrentMonth())
@@ -151,12 +162,13 @@ export default function Budget() {
       byCategory,
       setAsideMoves({ transactions: activeSpaceId ? [] : transactions, goals, settings, start: range.start, end: range.end }),
     )
-    const expected = incomeSummary(settings).total * range.monthsWorth
+    // What's logged in a month, plus what hasn't come yet, so a pay cut or a raise shows here too.
+    const expected = incomeSummary(settings).total > 0 ? incomeForRange(settings, monthEntries, range, getCurrentMonth()) : 0
     const logged = sumLoggedIncome(entries)
     // Plan against what you expect to earn; a shared profile (no salary) plans against what's logged.
     const income = (expected > 0 ? expected : logged) + sumCarriedOver(entries)
     return { ...buildBudgetView({ budget, range, spentByCategory, income }), incomeIsLogged: !(expected > 0) }
-  }, [expenses, entries, transactions, goals, budget, range, settings, activeSpaceId])
+  }, [expenses, entries, monthEntries, transactions, goals, budget, range, settings, activeSpaceId])
 
   const { bills, error: billsError } = useBills()
   const billRows = useMemo(() => {
@@ -315,6 +327,19 @@ export default function Budget() {
   const plannedPct = income > 0 ? Math.min(100, Math.round((planned / income) * 100)) : 100
   const spentPct = planned > 0 ? Math.min(100, Math.round((spent / planned) * 100)) : 0
   const startYm = range.start.slice(0, 7)
+  const ownPlan = !activeSpace && view === 'month' && hasOwnPlan(budget, startYm)
+
+  const backToUsual = async () => {
+    setBusy(true)
+    try {
+      await persist(usualPlan(budget, startYm))
+      toast('Back on your usual plan')
+    } catch (err) {
+      toast({ tone: 'error', message: err.message })
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
     <div className="page budget-page">
@@ -364,6 +389,16 @@ export default function Budget() {
           )}
         </div>
       </div>
+
+      {isCurrent && <IncomeChangeCard />}
+      {ownPlan && (
+        <div className="budget-note plan-own">
+          <span>{range.label} has its own plan.</span>
+          <button type="button" className="budget-btn budget-btn--sm budget-btn--ghost" onClick={() => void backToUsual()} disabled={busy}>
+            Use my usual plan
+          </button>
+        </div>
+      )}
 
       <Card className="budget-summary">
         <div className="budget-summary-head">
@@ -533,6 +568,7 @@ export default function Budget() {
           line={editing.line ?? editing.preset ?? null}
           isNew={!editing.line}
           usedColors={budget.map((b) => b.color)}
+          ownMonth={view === 'month' && editing.line && monthOverride(editing.line, startYm) !== null ? { ym: startYm, label: range.label } : null}
           bills={editing.line && !historyLoading ? billRows.byLine[editing.line.category] : null}
           itemsMonthly={normalizeItems(editing.line?.items).reduce((s, i) => s + monthlyCost(i), 0)}
           history={historyFor(editing.line?.category ?? editing.preset?.category)}
