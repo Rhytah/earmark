@@ -8,7 +8,7 @@ test('pages map to their tab', () => {
   assert.equal(groupOf('/income'), 'money')
   assert.equal(groupOf('/investments'), 'plan')
   assert.equal(groupOf('/goals'), 'plan')
-  assert.equal(groupOf('/budget'), 'money')
+  assert.equal(groupOf('/budget'), 'plan')
   assert.equal(groupOf('/trackers'), 'plan')
   assert.equal(groupOf('/trackers/gym'), 'plan')
   assert.equal(groupOf('/reports'), 'more')
