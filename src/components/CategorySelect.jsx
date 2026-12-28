@@ -19,6 +19,8 @@ export default function CategorySelect({ value, onChange, categories, spaceId = 
         value={value}
         onChange={(e) => (e.target.value === ADD_NEW ? setAdding(true) : onChange(e.target.value))}
       >
+        {/* Without this, a browser shows "Add a new category" as already picked, so tapping it does nothing. */}
+        {!value && <option value="">Choose a category</option>}
         {options.map((c) => (
           <option key={c} value={c}>
             {c}

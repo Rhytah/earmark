@@ -1,4 +1,4 @@
-import { DEFAULT_APP_SETTINGS } from './constants'
+import { BLANK_APP_SETTINGS } from './constants'
 import { normalizeExtraIncome } from './income'
 import { gymLegacyFromTrackers, normalizeTrackers } from './trackers'
 import { normalizeTrackingReminders } from './trackingReminders'
@@ -7,7 +7,7 @@ import { normalizeCurrencies } from './currency'
 
 export function normalizeGamification(raw) {
   if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_APP_SETTINGS.gamification }
+    return { ...BLANK_APP_SETTINGS.gamification }
   }
 
   const earned_badges = {}
@@ -28,12 +28,8 @@ export function normalizeGamification(raw) {
 }
 
 function normalizeInvestmentGoals(goals) {
-  const raw = Array.isArray(goals) ? [...goals].slice(0, 3) : []
-  while (raw.length < 3) {
-    const n = raw.length + 1
-    raw.push({ label: `Goal ${n}`, target: 1_000_000, years: 5 })
-  }
-  return raw.map((g, i) => ({
+  // Up to three: they map to investment1..3_balance in the saved balances.
+  return (Array.isArray(goals) ? goals.slice(0, 3) : []).map((g, i) => ({
     label: g?.label ?? `Goal ${i + 1}`,
     target: Math.max(1, Number(g?.target) || 1),
     years: Math.max(1, Number(g?.years) || 1),
@@ -41,26 +37,23 @@ function normalizeInvestmentGoals(goals) {
 }
 
 export function rowToSettings(row) {
-  if (!row) return { ...DEFAULT_APP_SETTINGS }
+  if (!row) return { ...BLANK_APP_SETTINGS }
   return {
-    app_title: row.app_title ?? DEFAULT_APP_SETTINGS.app_title,
-    // 0 is a real answer (no salary any more), not a missing one.
-    salary: row.salary == null ? DEFAULT_APP_SETTINGS.salary : Math.max(0, Number(row.salary) || 0),
+    app_title: row.app_title ?? BLANK_APP_SETTINGS.app_title,
+    salary: Math.max(0, Number(row.salary) || 0),
     extra_income: normalizeExtraIncome(row.extra_income),
-    budget: Array.isArray(row.budget) ? row.budget : DEFAULT_APP_SETTINGS.budget,
+    budget: Array.isArray(row.budget) ? row.budget : BLANK_APP_SETTINGS.budget,
     payment_methods: Array.isArray(row.payment_methods)
       ? row.payment_methods
-      : DEFAULT_APP_SETTINGS.payment_methods,
-    investment_goals: normalizeInvestmentGoals(
-      Array.isArray(row.investment_goals) ? row.investment_goals : DEFAULT_APP_SETTINGS.investment_goals,
-    ),
-    emergency_fund_target: Number(row.emergency_fund_target) || DEFAULT_APP_SETTINGS.emergency_fund_target,
+      : BLANK_APP_SETTINGS.payment_methods,
+    investment_goals: normalizeInvestmentGoals(row.investment_goals),
+    emergency_fund_target: Math.max(0, Number(row.emergency_fund_target) || 0),
     trackers: normalizeTrackers(row.trackers, row),
-    gym_session_cost: Number(row.gym_session_cost) || DEFAULT_APP_SETTINGS.gym_session_cost,
+    gym_session_cost: Number(row.gym_session_cost) || BLANK_APP_SETTINGS.gym_session_cost,
     gym_sessions_per_week: Number(row.gym_sessions_per_week) || 1,
-    gym_category: row.gym_category || DEFAULT_APP_SETTINGS.gym_category,
-    emergency_category: row.emergency_category || DEFAULT_APP_SETTINGS.emergency_category,
-    investments_category: row.investments_category || DEFAULT_APP_SETTINGS.investments_category,
+    gym_category: row.gym_category || BLANK_APP_SETTINGS.gym_category,
+    emergency_category: row.emergency_category || BLANK_APP_SETTINGS.emergency_category,
+    investments_category: row.investments_category || BLANK_APP_SETTINGS.investments_category,
     sheet_sync_enabled: Boolean(row.sheet_sync_enabled),
     sheet_sync_url: row.sheet_sync_url ?? '',
     sheet_sync_interval_seconds: Math.max(15, Number(row.sheet_sync_interval_seconds) || 60),
@@ -75,7 +68,8 @@ export function rowToSettings(row) {
 }
 
 export function settingsToRow(s, userId) {
-  const trackers = normalizeTrackers(s.trackers, s)
+  // No old-gym fallback here: an empty list means no habits.
+  const trackers = normalizeTrackers(s.trackers)
   const gymLegacy = gymLegacyFromTrackers(trackers)
   return {
     user_id: userId,
@@ -107,20 +101,18 @@ export function settingsToRow(s, userId) {
 
 export function mergeDefaults(partial) {
   return {
-    ...DEFAULT_APP_SETTINGS,
+    ...BLANK_APP_SETTINGS,
     ...partial,
-    budget: partial.budget?.length ? partial.budget : DEFAULT_APP_SETTINGS.budget,
+    budget: partial.budget ?? BLANK_APP_SETTINGS.budget,
     payment_methods: partial.payment_methods?.length
       ? partial.payment_methods
-      : DEFAULT_APP_SETTINGS.payment_methods,
-    investment_goals: normalizeInvestmentGoals(
-      partial.investment_goals?.length ? partial.investment_goals : DEFAULT_APP_SETTINGS.investment_goals,
-    ),
-    trackers: normalizeTrackers(partial.trackers, partial),
-    extra_income: normalizeExtraIncome(partial.extra_income ?? DEFAULT_APP_SETTINGS.extra_income),
-    gamification: normalizeGamification(partial.gamification ?? DEFAULT_APP_SETTINGS.gamification),
+      : BLANK_APP_SETTINGS.payment_methods,
+    investment_goals: normalizeInvestmentGoals(partial.investment_goals),
+    trackers: normalizeTrackers(partial.trackers),
+    extra_income: normalizeExtraIncome(partial.extra_income ?? BLANK_APP_SETTINGS.extra_income),
+    gamification: normalizeGamification(partial.gamification ?? BLANK_APP_SETTINGS.gamification),
     tracking_reminders: normalizeTrackingReminders(
-      partial.tracking_reminders ?? DEFAULT_APP_SETTINGS.tracking_reminders,
+      partial.tracking_reminders ?? BLANK_APP_SETTINGS.tracking_reminders,
     ),
     sms_automation: normalizeSmsAutomation(partial.sms_automation),
     currencies: normalizeCurrencies(partial.currencies),

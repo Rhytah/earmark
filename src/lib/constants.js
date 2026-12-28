@@ -1,4 +1,7 @@
-/** Default app configuration (used until DB row exists and as fallback). */
+/**
+ * Example settings. Only "Load defaults" in Settings puts them in the form; a new account
+ * starts from BLANK_APP_SETTINGS below, so nobody finds amounts they never entered.
+ */
 export const DEFAULT_APP_SETTINGS = {
   app_title: 'Earmark',
   salary: 3_000_000,
@@ -46,6 +49,17 @@ export const DEFAULT_APP_SETTINGS = {
   },
   sms_automation: { own_accounts: [], auto_senders: [] },
   currencies: [],
+}
+
+/** What a new account starts with, and the fallback until settings load: no amounts, goals or habits. */
+export const BLANK_APP_SETTINGS = {
+  ...DEFAULT_APP_SETTINGS,
+  salary: 0,
+  budget: [],
+  investment_goals: [],
+  emergency_fund_target: 0,
+  // Named only once there is a habit; a name here would bring back the old Gym habit.
+  gym_category: '',
 }
 
 export function budgetLineAmount(budget, categoryName) {

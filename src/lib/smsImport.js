@@ -78,7 +78,7 @@ export async function saveDrafts(drafts, { includeFees = true, fallbackCategory 
     .filter((r) => r.kind === 'expense')
     .map((r) => ({
       date: r.date,
-      category: r.category || fallbackCategory,
+      category: r.category || fallbackCategory || 'Other',
       description: String(r.description || '').trim().slice(0, 1000),
       amount: draftAmount(r, includeFees),
       payment_method: r.payment_method,

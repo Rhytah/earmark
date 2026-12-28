@@ -425,6 +425,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     const amount = money.amount
     if (!form.description.trim()) { setError('Add a description'); return }
     if (!form.date) { setError('Pick a date'); return }
+    if (!form.category) { setError('Choose a category, or add a new one'); return }
     let splitFields = {}
     if (targetSpaceId && splitMembers.length) {
       const result = splitPayload(split, amount, { userId: user?.id, initial })

@@ -2,7 +2,8 @@ import { DEFAULT_APP_SETTINGS } from './constants'
 
 /**
  * Show first-run setup only to people who haven't done (or skipped) it and are
- * still on the factory settings — anyone who already customised Earmark is left alone.
+ * still blank, or on the example settings accounts used to start with. Anyone who already
+ * customised Earmark is left alone.
  */
 export function needsOnboarding(user, settings) {
   if (!user || !settings) return false
@@ -10,7 +11,8 @@ export function needsOnboarding(user, settings) {
   const sameSalary = Number(settings.salary) === Number(DEFAULT_APP_SETTINGS.salary)
   const names = (list) => (list || []).map((b) => b.category).join('|')
   const sameBudget = names(settings.budget) === names(DEFAULT_APP_SETTINGS.budget)
-  return sameSalary && sameBudget
+  const blank = !Number(settings.salary) && !settings.budget?.length
+  return blank || (sameSalary && sameBudget)
 }
 
 /** Suggested budget lines as a share of monthly income. `on` = selected by default. */

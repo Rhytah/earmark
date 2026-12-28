@@ -119,6 +119,14 @@ export default function Settings() {
     })
   }
 
+  const addGoal = () => {
+    setDraft((d) => ({ ...d, investment_goals: [...d.investment_goals, { label: '', target: '', years: 5 }] }))
+  }
+
+  const removeLastGoal = () => {
+    setDraft((d) => ({ ...d, investment_goals: d.investment_goals.slice(0, -1) }))
+  }
+
   const updateTracker = (i, field, value) => {
     setDraft((d) => {
       const trackers = [...(d.trackers || [])]
@@ -132,7 +140,11 @@ export default function Settings() {
       const existing = d.trackers || []
       const ids = existing.map((t) => t.id)
       const next = preset
-        ? createTrackerFromPreset(preset, ids)
+        ? createTrackerFromPreset(
+            // Linked to its budget line only if there is one, or Settings couldn't be saved.
+            { ...preset, budget_category: d.budget.some((b) => b.category === preset.budget_category) ? preset.budget_category : '' },
+            ids,
+          )
         : normalizeTrackers(
             [
               {
@@ -157,9 +169,8 @@ export default function Settings() {
   }
 
   const validate = () => {
-    if (!draft.budget?.length) return 'Add at least one budget category.'
     const names = new Set(draft.budget.map((b) => b.category.trim()).filter(Boolean))
-    const trackers = normalizeTrackers(draft.trackers, draft)
+    const trackers = normalizeTrackers(draft.trackers)
     const ids = new Set()
     for (const tracker of trackers) {
       if (ids.has(tracker.id)) return `Duplicate tracker id “${tracker.id}”.`
@@ -170,15 +181,10 @@ export default function Settings() {
         return `Tracker “${tracker.label}” needs a budget line named “${tracker.budget_category}”.`
       }
     }
-    if (!names.has(draft.emergency_category?.trim())) {
-      return `Add a budget line whose name matches emergency category (“${draft.emergency_category}”).`
-    }
-    if (!names.has(draft.investments_category?.trim())) {
-      return `Add a budget line whose name matches investments category (“${draft.investments_category}”).`
-    }
-    if (draft.investment_goals?.length !== 3) {
-      return 'Use exactly three investment goals (they map to your saved balances).'
-    }
+    // A new account can save these settings before it has budget lines for them.
+    if (!draft.emergency_category?.trim()) return 'Name the budget line for your emergency fund.'
+    if (draft.investment_goals.some((g) => String(g.label).trim() && !(Number(g.target) > 0))) return 'Give each investment goal a target amount.'
+    if (!draft.investments_category?.trim()) return 'Name the budget line for your investments.'
     return null
   }
 
@@ -204,7 +210,7 @@ export default function Settings() {
         amount: Math.max(0, Number(row.amount) || 0),
       })).filter((row) => row.label),
       emergency_fund_target: Number(draft.emergency_fund_target),
-      trackers: normalizeTrackers(draft.trackers, draft).map((t) => ({
+      trackers: normalizeTrackers(draft.trackers).map((t) => ({
         ...t,
         label: String(t.label).trim(),
         budget_category: String(t.budget_category).trim(),
@@ -220,7 +226,8 @@ export default function Settings() {
         type: BUDGET_TYPES.includes(b.type) ? b.type : 'variable',
         color: String(b.color || '#888888'),
       })),
-      investment_goals: draft.investment_goals.map((g) => ({
+      // A goal added but left empty isn't one.
+      investment_goals: draft.investment_goals.filter((g) => String(g.label).trim() || Number(g.target) > 0).map((g) => ({
         label: String(g.label).trim() || 'Goal',
         target: Math.max(1, Number(g.target) || 0),
         years: Math.max(1, Number(g.years) || 1),
@@ -452,7 +459,12 @@ export default function Settings() {
           </div>
         </Card>
         <Card style={{ marginBottom: '1rem' }}>
-          <SectionTitle>Investment goals (3)</SectionTitle>
+          <SectionTitle>Investment goals</SectionTitle>
+          {draft.investment_goals.length === 0 && (
+            <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 12px' }}>
+              No goals yet. Add up to three things you are investing for, like land or school fees.
+            </p>
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {draft.investment_goals.map((g, i) => (
               <div
@@ -479,6 +491,19 @@ export default function Settings() {
                 </div>
               </div>
             ))}
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            {draft.investment_goals.length < 3 && (
+              <Btn variant="ghost" size="sm" onClick={addGoal} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Plus size={16} /> Add a goal
+              </Btn>
+            )}
+            {/* Only the last one: saved balances are kept by position. */}
+            {draft.investment_goals.length > 0 && (
+              <Btn variant="ghost" size="sm" onClick={removeLastGoal} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Trash2 size={16} /> Remove the last goal
+              </Btn>
+            )}
           </div>
         </Card>
         </>

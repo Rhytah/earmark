@@ -169,6 +169,10 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
       setError(`Item ${bad + 1} needs a name and an amount.`)
       return
     }
+    if (items.some((i) => !i.category) || (keepRest && rest >= 1 && !form.category)) {
+      setError('Choose a category for everything, or add a new one.')
+      return
+    }
     const label = (name) => (shop ? `${name} · ${shop}` : name)
     const rows = items.map((i) => ({
       date: form.date,
@@ -216,6 +220,10 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
     }
     if (!form.description?.trim()) {
       setError('Add a description.')
+      return
+    }
+    if (!form.category) {
+      setError('Choose a category, or add a new one.')
       return
     }
     setSaving(true)
