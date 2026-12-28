@@ -78,6 +78,12 @@ export function dueLabel(days) {
   return `Due in ${days} days`
 }
 
+/** The date to log a payment on: the due date, or today when it's paid ahead of time. */
+export function paidOn(item, today = new Date()) {
+  const now = toDateStr(today)
+  return item.next_due > now ? now : item.next_due
+}
+
 function atHour(dateStr, hour) {
   const { y, m, d } = parse(dateStr)
   return new Date(y, m - 1, d, hour, 0, 0, 0)

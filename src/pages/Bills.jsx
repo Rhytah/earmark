@@ -16,6 +16,7 @@ import {
   monthlyEquivalent,
   saveRecurring,
 } from '../lib/recurring'
+import BillsBudgetCard from '../components/BillsBudgetCard'
 import BillRow from '../components/BillRow'
 import BillRemindersPrompt from '../components/BillRemindersPrompt'
 import SpaceSelect from '../components/SpaceSelect'
@@ -36,7 +37,7 @@ function BillForm({ initial, onClose, onSaved }) {
     kind: initial?.kind ?? 'expense',
     name: initial?.name ?? '',
     category: initial?.category ?? categories[0] ?? '',
-    amount: initial ? String(initial.amount) : '',
+    amount: initial?.amount ? String(initial.amount) : '',
     payment_method: initial?.payment_method || paymentMethods[0] || '',
     frequency: initial?.frequency ?? 'monthly',
     // Editing changes the schedule from the next due date onwards.
@@ -166,7 +167,7 @@ function BillForm({ initial, onClose, onSaved }) {
             <input type="checkbox" checked={form.auto_log} onChange={(e) => set('auto_log', e.target.checked)} />
             <span>
               <strong>Log it automatically</strong>
-              <span className="shared-option-help">On the due date, Earmark adds it for you. Leave off for bills whose amount changes.</span>
+              <span className="shared-option-help">On the due date, Earmark adds it to your {form.kind === 'expense' ? 'expenses' : 'income'} for you. Leave off for bills whose amount changes.</span>
             </span>
           </label>
           {editing && (
@@ -280,8 +281,8 @@ export default function Bills() {
 
       {editing && (
         <BillForm
-          key={editing.id ?? 'new'}
-          initial={editing.id ? editing : null}
+          key={editing.id ?? editing.name ?? 'new'}
+          initial={editing.name ? editing : null}
           onClose={() => setEditing(null)}
           onSaved={(msg) => {
             setEditing(null)
@@ -293,17 +294,21 @@ export default function Bills() {
       {items === null ? (
         <Spinner />
       ) : items.length === 0 ? (
+        <>
         <EmptyState
           icon={<CalendarClock size={28} />}
           title="No recurring bills yet"
           message="Add rent, school fees, Yaka, DStv, data bundles or your salary. Earmark reminds you before they're due and can log them for you."
           action={<Btn onClick={() => setEditing({})}>Add a bill</Btn>}
         />
+        <BillsBudgetCard bills={items} monthlyOut={0} onAddBill={setEditing} />
+        </>
       ) : (
         <>
           {section('Overdue', groups.overdue)}
           {section('Coming up', groups.soon)}
           {section('Later', groups.later)}
+          <BillsBudgetCard bills={items} monthlyOut={monthlyOut} onAddBill={setEditing} />
           {section('Paused', inactive.map((i) => ({ ...i, days: null })))}
         </>
       )}

@@ -14,6 +14,8 @@ import {
   quarterlyMonths,
 } from '../lib/budgetPeriods'
 import { BUDGET_GROUPS, nextLineColor } from '../lib/budgetEdits'
+import { amountToCover } from '../lib/budgetBills'
+import { LineBillsEditor } from './LineBills'
 
 const toNumber = (s) => Number(String(s).replace(/[^\d.]/g, '')) || 0
 const grouped = (n) => (n ? new Intl.NumberFormat('en-US').format(n) : '')
@@ -21,10 +23,11 @@ const grouped = (n) => (n ? new Intl.NumberFormat('en-US').format(n) : '')
 /**
  * Add or edit one budget line: its name, kind, how often, the amount, and for
  * quarterly / yearly costs whether to spread them or pay when due.
+ * `bills` is the line's row from billsByLine, when it has recurring bills.
  * `itemsMonthly` is what the items tracked in it cost a month as planned.
  * `history` is { lastMonth, average } spent per month on this line, when known.
  */
-export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, itemsMonthly = 0, onSave, onDelete, onClose, busy, error }) {
+export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, itemsMonthly = 0, bills = null, onSave, onDelete, onClose, busy, error }) {
   // A line pre-filled from "Not in your budget" is still a new one.
   const isNew = isNewProp ?? !line
   const freshColor = nextLineColor(usedColors)
@@ -43,13 +46,15 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
   const [timing, setTiming] = useState(start.timing)
   const [dueMonths, setDueMonths] = useState(start.due_months.length ? start.due_months : [new Date().getMonth() + 1])
   const sheetRef = useRef(null)
+  const hasBills = Boolean(bills)
 
   useEffect(() => {
     const onKey = (e) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
-    sheetRef.current?.querySelector(isNew ? 'input' : '.budget-sheet-amount input')?.focus()
+    // With bills at the top, jumping to the amount would scroll them out of sight.
+    if (!hasBills) sheetRef.current?.querySelector(isNew ? 'input' : '.budget-sheet-amount input')?.focus()
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose, isNew])
+  }, [onClose, isNew, hasBills])
 
   const per = periodInfo(period).per
   const value = toNumber(amount)
@@ -71,6 +76,9 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
     history?.lastMonth > 0 && { label: 'Last month', value: fromMonthly(history.lastMonth, period) },
     history?.average > 0 && { label: '3-month average', value: fromMonthly(history.average, period) },
   ].filter(Boolean)
+
+  // Follows the amount as it's typed, so raising it clears the warning.
+  const billsShort = bills && bills.monthly - monthly > Math.max(1, bills.monthly * 0.005)
 
   const submit = (e) => {
     e.preventDefault()
@@ -105,6 +113,8 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
             <X size={18} />
           </button>
         </div>
+
+        {bills && <LineBillsEditor row={bills} />}
 
         <label className="budget-field">
           <span>Name</span>
@@ -154,6 +164,19 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
             <input inputMode="numeric" value={amount} onChange={(e) => setAmount(grouped(toNumber(e.target.value)))} placeholder="0" />
           </div>
         </label>
+        {billsShort && (
+          <div className="item-ask">
+            <p>
+              The bills in this line come to about UGX {fmt(bills.monthly)} a month. That’s UGX {fmt(bills.monthly - monthly)} more
+              than you’ve planned.
+            </p>
+            <div>
+              <button type="button" onClick={() => setAmount(grouped(amountToCover(period, bills.monthly)))}>
+                Raise it to UGX {fmt(amountToCover(period, bills.monthly))} {per}
+              </button>
+            </div>
+          </div>
+        )}
         {suggestions.length > 0 && (
           <div className="budget-suggest">
             {suggestions.map((s) => (
