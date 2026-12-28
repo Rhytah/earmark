@@ -42,7 +42,6 @@ const SECTIONS = [
     title: 'Money',
     inTabBar: true,
     links: [
-      { to: '/budget', icon: Coins, label: 'Budget' },
       { to: '/expenses', icon: Receipt, label: 'Expenses' },
       { to: '/income', icon: Wallet, label: 'Income' },
       { to: '/bills', icon: CalendarClock, label: 'Bills' },
@@ -53,6 +52,7 @@ const SECTIONS = [
     title: 'Plan',
     inTabBar: true,
     links: [
+      { to: '/budget', icon: Coins, label: 'Budget' },
       { to: '/goals', icon: TrendingUp, label: 'Goals' },
       { to: '/investments', icon: Landmark, label: 'Investments' },
       { to: '/trackers', icon: Activity, label: 'Habits' },
@@ -377,7 +377,7 @@ export default function Nav({ theme, onToggleTheme, isAdmin = false }) {
           <Plus size={26} strokeWidth={2.5} />
         </Link>
         <Link
-          to="/goals"
+          to="/budget"
           className={`nav-tab${inGroup(location.pathname, 'plan') ? ' active' : ''}`}
           aria-current={inGroup(location.pathname, 'plan') ? 'page' : undefined}
         >

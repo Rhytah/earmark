@@ -5,12 +5,12 @@
  */
 export const NAV_GROUPS = {
   money: [
-    { to: '/budget', label: 'Budget' },
     { to: '/expenses', label: 'Expenses' },
     { to: '/income', label: 'Income' },
     { to: '/bills', label: 'Bills' },
   ],
   plan: [
+    { to: '/budget', label: 'Budget' },
     { to: '/goals', label: 'Goals' },
     { to: '/investments', label: 'Investments' },
     { to: '/trackers', label: 'Habits' },
