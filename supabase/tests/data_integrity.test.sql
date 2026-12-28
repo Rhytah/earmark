@@ -4,7 +4,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(27);
+select plan(29);
 
 -- Two users
 insert into auth.users (id, email, aud, role)
@@ -66,6 +66,13 @@ select is((select count(*)::int from public.import_investment_transactions(
 select is((select count(*)::int from public.import_investment_transactions(
   '[{"date":"2026-11-01","asset":"Fund","tx_type":"deposit","amount":500,"trans_no":"T1","source":"statement_upload"}]'::jsonb)),
   0, 're-importing the same statement line is skipped');
+select is((select count(*)::int from public.import_investment_transactions(
+  '[{"date":"2026-11-02","asset":"Emergency fund","tx_type":"deposit","amount":500,"source":"emergency_fund"}]'::jsonb)),
+  1, 'emergency fund entry is saved');
+select throws_ok(
+  $$insert into public.investment_transactions (date, asset, tx_type, amount, source)
+    values ('2026-11-02', 'Fund', 'deposit', 10, 'hacked')$$,
+  '23514', null, 'unknown investment source rejected');
 
 -- Insurance: policy + bonuses + documents saved together, or not at all
 select is((select count(*)::int from public.save_insurance_policies(
