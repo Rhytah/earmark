@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 const NEGATIVE = new Set(['buy', 'withdrawal', 'fee'])
 
 /** One investment_transactions row, signed the way the Investments page stores it. */
-export function investmentRow({ date, asset, tx_type = 'deposit', amount, notes = '', ref = '' }) {
+export function investmentRow({ date, asset, tx_type = 'deposit', amount, notes = '', ref = '', source = 'manual' }) {
   const value = Math.abs(Number(amount) || 0)
   return {
     date,
@@ -13,7 +13,7 @@ export function investmentRow({ date, asset, tx_type = 'deposit', amount, notes 
     amount: NEGATIVE.has(tx_type) ? -value : value,
     notes: String(notes || 'Manual entry').slice(0, 2000),
     trans_no: ref ? String(ref).slice(0, 100) : null,
-    source: 'manual',
+    source,
   }
 }
 

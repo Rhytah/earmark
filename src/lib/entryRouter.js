@@ -129,7 +129,10 @@ export function matchBill({ text = '', amount = 0, date = '' } = {}, bills = [])
  * Best suggestion for a manually typed expense, most useful first:
  * investment › bill › income › own transfer. Returns null when it looks right as is.
  */
-export function routeExpense({ text, category, amount, date }, { investmentsCategory = '', bills = [] } = {}) {
+export function routeExpense({ text, category, amount, date }, { investmentsCategory = '', emergencyCategory = '', bills = [] } = {}) {
+  if (emergencyCategory && category === emergencyCategory) {
+    return { destination: 'investment', asset: emergencyCategory, tx_type: 'deposit', emergency: true, confidence: 'high', reason: 'Money you put away is still yours' }
+  }
   const inv = suggestInvestment({ text, direction: 'out', category, investmentsCategory })
   if (inv) return inv
   const bill = matchBill({ text, amount, date }, bills)

@@ -7865,3 +7865,28 @@ a.profile-trends-name:hover { color: var(--accent); }
   .statement-row-top .statement-desc { order: 1; flex: 1 0 calc(100% - 1.5rem); margin-left: 1.5rem; }
   .statement-row-top .statement-amount { margin-left: auto; }
 }
+
+/* Set aside: money put away or taken back out */
+.aside-card { margin-bottom: 1.5rem; }
+.aside-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
+.aside-total { font-size: var(--text-lg); font-weight: 800; color: var(--green); font-variant-numeric: tabular-nums; }
+.aside-sub { font-size: var(--text-sm); color: var(--muted); line-height: 1.5; margin: var(--space-1) 0 0; }
+.aside-actions { display: flex; gap: var(--space-2); }
+.aside-list { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.aside-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 1.75rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--border);
+}
+.aside-main { display: grid; gap: 2px; min-width: 0; }
+.aside-main strong { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aside-main small { font-size: var(--text-xs); color: var(--muted); line-height: 1.35; }
+.aside-list b { font-size: var(--text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.aside-in { color: var(--green); }
+.aside-out { color: var(--amber); }
+.inv-holding-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.inv-holding-actions .inv-holding-add + .inv-holding-add { border-left: 1px solid var(--border); }
+.budget-group-aside { justify-self: start; margin-top: var(--space-2); }

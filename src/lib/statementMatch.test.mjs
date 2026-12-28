@@ -68,6 +68,16 @@ test('cash, own transfers and reversals are not spending', () => {
   assert.deepEqual(r.months, [])
 })
 
+test('money put in a savings goal counts as recorded, once', () => {
+  const r = run([row('2026-11-01', 'TRANSFER TO SAVINGS', 300_000), row('2026-11-09', 'TRANSFER TO SAVINGS', 80_000)], {
+    contributions: [
+      { id: 1, date: '2026-11-01', amount: 300_000, savings_goals: { name: 'School fees' } },
+      { id: 2, date: '2026-11-09', amount: 80_000, expense_id: 'e1' },
+    ],
+  })
+  assert.deepEqual(r.matched.map((m) => m.entry.label), ['School fees'])
+})
+
 test('investments count as recorded; card entries the bank never saw are listed', () => {
   const r = run([row('2026-11-01', 'SANLAM UNIT TRUST', 300_000), row('2026-11-30', 'SHOP', 1_000)], {
     investments: [{ id: 1, date: '2026-11-01', asset: 'Sanlam', tx_type: 'deposit', amount: 300_000 }],

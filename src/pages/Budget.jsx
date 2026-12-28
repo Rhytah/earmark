@@ -13,6 +13,8 @@ import { buildBudgetView, lineInUse, removeLine, renameBudgetReferences, upsertL
 import { renameCategoryEverywhere } from '../lib/budgetRename'
 import { incomeSummary, sumCarriedOver, sumLoggedIncome } from '../lib/income'
 import { previousMonth } from '../lib/monthReview'
+import { GOALS_LINE, setAsideMoves, withSetAside } from '../lib/setAside'
+import { useSavingsGoals } from '../lib/useSavingsGoals'
 import { normalizeBudget } from '../lib/sharedBudget'
 import { saveSharedBudget } from '../lib/sharedProfiles'
 import { ITEM_HISTORY_MONTHS, deleteItem, monthlyCost, normalizeItems, plural, saveItem, trackBudgetItems } from '../lib/budgetItems'
@@ -25,6 +27,7 @@ import BudgetLineSheet from '../components/BudgetLineSheet'
 import { LineBillsSummary } from '../components/LineBills'
 import BudgetItems from '../components/BudgetItems'
 import BudgetItemSheet from '../components/BudgetItemSheet'
+import SetAsideSheet from '../components/SetAsideSheet'
 
 const today = () => {
   const d = new Date()
@@ -106,6 +109,7 @@ export default function Budget() {
   const [view, setViewState] = useState(readView)
   const [anchor, setAnchor] = useState(today)
   const [editing, setEditing] = useState(null) // null | { line } (line null = new)
+  const [settingAside, setSettingAside] = useState(false)
   const [openItem, setOpenItem] = useState(null) // null | 'new' | item id
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -125,6 +129,7 @@ export default function Budget() {
   const { expenses, loading } = useExpensesRange(range.start, range.end)
   const { entries } = useIncomeRange(range.start, range.end)
   const { transactions } = useInvestmentsRange(range.start, range.end)
+  const { goals } = useSavingsGoals()
   const lastMonth = previousMonth(getCurrentMonth())
   const { expenses: history, loading: historyLoading } = useExpensesHistory(ITEM_HISTORY_MONTHS)
   const itemRows = useMemo(() => trackBudgetItems(budget, history, today()), [budget, history])
@@ -139,24 +144,19 @@ export default function Budget() {
   }, [itemRows])
 
   const model = useMemo(() => {
-    const spentByCategory = {}
-    for (const e of expenses) spentByCategory[e.category] = (spentByCategory[e.category] || 0) + Number(e.amount || 0)
-    // Investments are personal: money put in on the Investments page counts toward that line.
-    if (!activeSpaceId) {
-      const invested = (transactions || [])
-        .filter((t) => ['buy', 'deposit'].includes(t.tx_type))
-        .reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0)
-      if (invested) {
-        const k = settings.investments_category
-        spentByCategory[k] = (spentByCategory[k] || 0) + invested
-      }
-    }
+    const byCategory = {}
+    for (const e of expenses) byCategory[e.category] = (byCategory[e.category] || 0) + Number(e.amount || 0)
+    // Money set aside counts in its savings line. Investments are personal, goals follow the space.
+    const spentByCategory = withSetAside(
+      byCategory,
+      setAsideMoves({ transactions: activeSpaceId ? [] : transactions, goals, settings, start: range.start, end: range.end }),
+    )
     const expected = incomeSummary(settings).total * range.monthsWorth
     const logged = sumLoggedIncome(entries)
     // Plan against what you expect to earn; a shared profile (no salary) plans against what's logged.
     const income = (expected > 0 ? expected : logged) + sumCarriedOver(entries)
     return { ...buildBudgetView({ budget, range, spentByCategory, income }), incomeIsLogged: !(expected > 0) }
-  }, [expenses, entries, transactions, budget, range, settings, activeSpaceId])
+  }, [expenses, entries, transactions, goals, budget, range, settings, activeSpaceId])
 
   const { bills, error: billsError } = useBills()
   const billRows = useMemo(() => {
@@ -318,6 +318,7 @@ export default function Budget() {
 
   return (
     <div className="page budget-page">
+      {settingAside && <SetAsideSheet onClose={() => setSettingAside(false)} />}
       <header className="page-header">
         <div>
           <h1 className="page-title">Budget</h1>
@@ -395,7 +396,7 @@ export default function Budget() {
             <b>UGX {fmt(planned)}</b>
           </div>
           <div>
-            <small>Spent so far</small>
+            <small>Spent and set aside</small>
             <b className={spent > planned ? 'budget-over' : ''}>UGX {fmt(spent)}</b>
           </div>
           {!loading && !historyLoading && billRows.toPay > 0 && (
@@ -415,7 +416,7 @@ export default function Budget() {
         </div>
         <div className="budget-summary-legend">
           <span><i style={{ background: 'var(--accent)' }} /> planned of income</span>
-          <span><i style={{ background: 'var(--green)' }} /> spent of planned</span>
+          <span><i style={{ background: 'var(--green)' }} /> spent and set aside of planned</span>
         </div>
       </Card>
 
@@ -458,6 +459,11 @@ export default function Budget() {
                   />
                 ))}
               </div>
+              {g.id === 'savings' && (
+                <button type="button" className="budget-btn budget-btn--sm budget-btn--ghost budget-group-aside" onClick={() => setSettingAside(true)}>
+                  <Plus size={15} /> Set money aside
+                </button>
+              )}
             </section>
           ))}
 
@@ -482,7 +488,7 @@ export default function Budget() {
                         line: null,
                         preset: o.bills.length
                           ? lineForBills(o.category, o.bills)
-                          : { category: o.category, type: 'variable', amount: 0 },
+                          : { category: o.category, type: o.category === GOALS_LINE ? 'savings' : 'variable', amount: 0 },
                       })
                     }}
                   >
@@ -496,7 +502,7 @@ export default function Budget() {
                         <span>
                           {o.bills.length
                             ? o.bills.map((b) => `${b.name}, UGX ${fmt(b.amount)} ${frequencyLabel(b)}`).join(' · ')
-                            : `spent this ${per.label.toLowerCase()}`}
+                            : `${o.category === GOALS_LINE ? 'set aside' : 'spent'} this ${per.label.toLowerCase()}`}
                         </span>
                         <span className="budget-left">
                           <Plus size={13} /> Add as a line

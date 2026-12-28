@@ -21,8 +21,10 @@ export function pctChange(now, before) {
 }
 
 /**
+ * `expenses` are everyday spending; money put into savings comes separately, in `setAside`.
  * {
- *   spent, prevSpent, spentChange (%), income, prevIncome, saved (income − spent), savedRate (%),
+ *   spent, prevSpent, spentChange (%), income, prevIncome,
+ *   setAside: money put into savings, saved (income − spent − setAside), savedRate (% of income not spent),
  *   changes: [{ category, now, before, diff }] biggest moves first (at most 5),
  *   newCategories: categories with spending this month but none last month,
  *   biggest: the 3 largest single expenses,
@@ -31,7 +33,7 @@ export function pctChange(now, before) {
  *   empty: true when nothing was logged at all
  * }
  */
-export function buildMonthReview({ expenses, prevExpenses, income, prevIncome, budget = [] }) {
+export function buildMonthReview({ expenses, prevExpenses, income, prevIncome, budget = [], setAside = 0 }) {
   const spent = sum(expenses)
   const prevSpent = sum(prevExpenses)
   // A carried-over leftover isn't new income; counting it would inflate "kept X%".
@@ -69,14 +71,15 @@ export function buildMonthReview({ expenses, prevExpenses, income, prevIncome, b
     spentChange: pctChange(spent, prevSpent),
     income: inc,
     prevIncome: prevInc,
-    saved: inc - spent,
+    setAside,
+    saved: inc - spent - setAside,
     savedRate: inc > 0 ? Math.round(((inc - spent) / inc) * 100) : null,
     changes,
     newCategories,
     biggest,
     overBudget,
     daysLogged: new Set((expenses || []).map((e) => e.date)).size,
-    empty: !(expenses || []).length && !(income || []).length,
+    empty: !(expenses || []).length && !(income || []).length && !setAside,
   }
 }
 

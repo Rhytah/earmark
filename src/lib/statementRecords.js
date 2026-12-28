@@ -22,12 +22,13 @@ const shift = (date, n) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86_400
 export async function loadRecordedEntries(userId, start, end) {
   const from = shift(start, -7)
   const to = shift(end, 7)
-  const [expenses, income, investments] = await Promise.all([
+  const [expenses, income, investments, contributions] = await Promise.all([
     readAll(() => supabase.from('expenses').select('*').or(`user_id.eq.${userId},paid_by.eq.${userId}`).gte('date', from).lte('date', to)),
     readAll(() => supabase.from('income_entries').select('*').eq('user_id', userId).gte('date', from).lte('date', to)),
     readAll(() => supabase.from('investment_transactions').select('*').eq('user_id', userId).gte('date', from).lte('date', to)),
+    readAll(() => supabase.from('savings_contributions').select('*, savings_goals(name)').eq('user_id', userId).gte('date', from).lte('date', to)),
   ])
   // Someone else paid for these, even though you logged them.
   const mine = expenses.filter((e) => !e.paid_by || e.paid_by === userId)
-  return recordedEntries({ expenses: mine, income, investments })
+  return recordedEntries({ expenses: mine, income, investments, contributions })
 }

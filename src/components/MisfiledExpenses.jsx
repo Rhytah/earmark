@@ -114,7 +114,7 @@ export default function MisfiledExpenses({ investmentTxs }) {
         </strong>
       </div>
       <p className="misfiled-lede">
-        Logged as spending, they shrink what you seem to have left and don&apos;t count in your portfolio. Check each one:
+        Logged as expenses, they don&apos;t count in your portfolio. Check each one:
       </p>
       <div className="misfiled-list">
         {visible.map((item) => {

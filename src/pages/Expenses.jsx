@@ -283,10 +283,10 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     const amount = toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0
     const r = routeExpense(
       { text: form.description, category: form.category, amount, date: form.date },
-      { investmentsCategory: settings.investments_category, bills: editing ? [] : bills },
+      { investmentsCategory: settings.investments_category, emergencyCategory: settings.emergency_category, bills: editing ? [] : bills },
     )
     return r && !dismissedRoutes.includes(r.destination) ? r : null
-  }, [canReroute, form, settings.investments_category, bills, editing, dismissedRoutes])
+  }, [canReroute, form, settings.investments_category, settings.emergency_category, bills, editing, dismissedRoutes])
 
   const acceptRoute = async () => {
     const typed = Number(form.amount)
@@ -316,13 +316,13 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
           { asset: route.asset || description, tx_type: route.tx_type, source },
         )
         if (err) throw err
-        toast(route.destination === 'investment' ? 'Moved to Investments' : route.destination === 'income' ? 'Moved to income' : 'Expense deleted')
+        toast(route.emergency ? `Moved to ${route.asset}` : route.destination === 'investment' ? 'Moved to Investments' : route.destination === 'income' ? 'Moved to income' : 'Expense deleted')
       } else if (route.destination === 'investment') {
         const { error: e } = await saveInvestmentRows([
           investmentRow({ date: form.date, asset: route.asset || description, tx_type: route.tx_type, amount, notes: description }),
         ])
         if (e) throw new Error(e.message)
-        toast(`Saved to Investments · ${route.asset || description}`)
+        toast(route.emergency ? `Set aside in ${route.asset}` : `Saved to Investments · ${route.asset || description}`)
       } else if (route.destination === 'income') {
         const { error: e } = await saveIncomeEntry({
           date: form.date,

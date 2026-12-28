@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { Tooltip, ResponsiveContainer, LineChart, Line, XAxis, YAxis } from 'recharts'
 import { useAppSettings } from '../context/useAppSettings'
+import { useSpace } from '../context/useSpace'
+import { useSavingsGoals } from '../lib/useSavingsGoals'
 import { useExpensesRange, useIncomeRange, useInvestmentsRange, useSavingsSnapshot } from '../lib/hooks'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { buildReportsData, monthLabel } from '../lib/reportsBuilder'
@@ -15,7 +17,9 @@ const PROJECT_MONTHS = 3
 
 export default function Reports() {
   const { settings } = useAppSettings()
-  const { budget, investments_category, emergency_category } = settings
+  const { budget } = settings
+  const { activeSpaceId } = useSpace()
+  const { goals, loading: goalsLoading } = useSavingsGoals()
   // /reports?review=2026-11 (from the Dashboard's month-in-review) opens on that month.
   const [searchParams] = useSearchParams()
   const [month, setMonth] = useState(() => {
@@ -66,11 +70,13 @@ export default function Reports() {
         settings,
         expenses,
         incomeEntries,
-        investmentTransactions,
+        // Investments are personal; a shared profile saves toward its own goals.
+        investmentTransactions: activeSpaceId ? [] : investmentTransactions,
+        goals,
         snapshots,
         focusMonth,
-        investments_category,
-        emergency_category,
+        start: rangeStart,
+        end: rangeEnd,
         projectMonths: PROJECT_MONTHS,
       }),
     [
@@ -78,10 +84,12 @@ export default function Reports() {
       expenses,
       incomeEntries,
       investmentTransactions,
+      goals,
+      activeSpaceId,
       snapshots,
       focusMonth,
-      investments_category,
-      emergency_category,
+      rangeStart,
+      rangeEnd,
     ],
   )
 
@@ -144,7 +152,7 @@ export default function Reports() {
         </div>
       </Card>
 
-      {loading || incomeLoading || snapshotsLoading || investmentsLoading ? (
+      {loading || incomeLoading || snapshotsLoading || investmentsLoading || goalsLoading ? (
         <Spinner />
       ) : (
         <>
@@ -168,8 +176,9 @@ export default function Reports() {
               color={report.focusRemaining < 0 ? 'var(--red)' : 'var(--green)'}
             />
             <MetricCard
-              label="Invested (month)"
-              value={report.investmentOutflow}
+              label={`Set aside (${monthLabel(focusMonth)})`}
+              value={report.focusSetAside}
+              sub="Savings, not spending"
               color="var(--accent)"
             />
             {rangeMode !== 'rolling' || monthsBack > 1 ? (
@@ -271,24 +280,12 @@ export default function Reports() {
               color={report.investmentGrowth < 0 ? 'var(--red)' : 'var(--green)'}
               sub="Snapshot vs prior"
             />
-            <MetricCard
-              label={`Invested via expenses (${monthLabel(focusMonth)})`}
-              value={report.investedThroughExpenses}
-            />
-            <MetricCard
-              label={`Invested via transactions (${monthLabel(focusMonth)})`}
-              value={report.investmentOutflow}
-              color="var(--accent)"
-            />
-            <MetricCard
-              label={`Investment inflows (${monthLabel(focusMonth)})`}
-              value={report.investmentInflow}
-              color="var(--green)"
-            />
-            <MetricCard
-              label={`Emergency funded (${monthLabel(focusMonth)})`}
-              value={report.emergencyFunded}
-            />
+            {report.asideByLine.map((row) => (
+              <MetricCard key={row.category} label={`${row.category} (${monthLabel(focusMonth)})`} value={row.actual} color="var(--accent)" sub="Set aside" />
+            ))}
+            {report.takenOut > 0 && (
+              <MetricCard label={`Taken out of savings (${monthLabel(focusMonth)})`} value={report.takenOut} color="var(--amber)" sub="Back in Left to spend" />
+            )}
           </div>
 
           <Card style={{ marginBottom: '1.5rem' }}>

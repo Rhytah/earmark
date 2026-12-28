@@ -38,38 +38,18 @@ export async function deleteSavingsGoal(id) {
 }
 
 /**
- * Add money (or take it out: negative amount). With logAsCategory, a matching
- * expense is logged too, so a savings budget line counts it.
+ * Add money (or take it out: negative amount). Money in a goal is set aside, not spent,
+ * so no expense is logged. Resolves to the saved row.
  */
-export async function addContribution(goal, { amount, date, note = '', logAsCategory = '' }) {
-  let expenseId = null
-  if (logAsCategory && amount > 0) {
-    const { data, error } = await supabase
-      .from('expenses')
-      .insert({
-        date,
-        category: logAsCategory,
-        description: `Saved toward ${goal.name}${note ? ` · ${note}` : ''}`.slice(0, 1000),
-        amount,
-        payment_method: 'Bank transfer',
-        shared_profile_id: goal.shared_profile_id ?? null,
-        // A joint saving isn't someone's debt to the others.
-        split: goal.shared_profile_id ? { mode: 'none' } : null,
-      })
-      .select('id')
-      .single()
-    if (error) throw fail(error, 'Could not log the expense')
-    expenseId = data.id
-    window.dispatchEvent(new CustomEvent('earmark:expenses-synced'))
-  }
-  const { error } = await supabase
+export async function addContribution(goal, { amount, date, note = '' }) {
+  const { data, error } = await supabase
     .from('savings_contributions')
-    .insert({ goal_id: goal.id, amount, date, note: note.trim(), expense_id: expenseId })
-  if (error) {
-    if (expenseId) await supabase.from('expenses').delete().eq('id', expenseId)
-    throw fail(error, 'Could not add the contribution')
-  }
+    .insert({ goal_id: goal.id, amount, date, note: note.trim() })
+    .select()
+    .single()
+  if (error) throw fail(error, 'Could not save it')
   changed()
+  return data
 }
 
 export async function deleteContribution(c) {

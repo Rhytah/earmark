@@ -3,12 +3,17 @@ import { Link } from 'react-router-dom'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { Shield, TrendingUp, Target, X, ChevronRight, PiggyBank, RefreshCw } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
-import { useExpenses, useInvestments, useInvestmentsRange, useSavingsSnapshot } from '../lib/hooks'
+import { useSpace } from '../context/useSpace'
+import { useExpenses, useInvestmentsRange, useSavingsSnapshot } from '../lib/hooks'
 import { fmt, getCurrentMonth } from '../lib/constants'
 import { buildGoalsView } from '../lib/goalsView'
 import { TX_LABELS, investmentDelta } from '../lib/investmentsView'
 import { Badge, Btn, Card, MetricCard, MonthPicker, ProgressBar, SectionTitle, Spinner } from '../components/UI'
 import SavingsGoals from '../components/SavingsGoals'
+import SetAsideCard from '../components/SetAsideCard'
+import SetAsideSheet from '../components/SetAsideSheet'
+import { movesInMonth, setAsideMoves } from '../lib/setAside'
+import { useSavingsGoals } from '../lib/useSavingsGoals'
 
 const GOAL_COLORS = ['var(--accent)', 'var(--purple)', '#f472b6']
 
@@ -163,8 +168,15 @@ export default function Goals() {
 
   const { snapshots, loading: snapshotsLoading, upsertSnapshot } = useSavingsSnapshot()
   const { expenses, loading: expensesLoading } = useExpenses(month)
-  const { transactions, loading: investmentsLoading } = useInvestments(month)
-  const { transactions: allInvestmentTransactions, loading: allInvestmentsLoading } = useInvestmentsRange(null, null)
+  const { transactions, loading: investmentsLoading } = useInvestmentsRange(null, null)
+  const { goals, loading: goalsLoading } = useSavingsGoals()
+  const { activeSpaceId } = useSpace()
+  const [sheet, setSheet] = useState(null) // null | { to?, out? }
+  // The emergency fund and investments are personal; a shared profile's own savings are its goals.
+  const monthMoves = useMemo(
+    () => movesInMonth(setAsideMoves({ transactions: activeSpaceId ? [] : transactions, goals, settings }), month),
+    [activeSpaceId, transactions, goals, settings, month],
+  )
 
   const view = useMemo(
     () =>
@@ -172,11 +184,12 @@ export default function Goals() {
         settings,
         snapshots,
         monthExpenses: expenses,
-        monthInvestments: transactions,
-        allInvestmentTransactions,
+        monthMoves,
+        allTransactions: transactions,
+        goals,
         focusMonth: month,
       }),
-    [settings, snapshots, expenses, transactions, allInvestmentTransactions, month],
+    [settings, snapshots, expenses, monthMoves, transactions, goals, month],
   )
 
   const latest = snapshots[snapshots.length - 1] || {}
@@ -191,7 +204,7 @@ export default function Goals() {
   const openEditor = () => {
     setForm({
       month: getCurrentMonth(),
-      emergency_balance: latest.emergency_balance || 0,
+      emergency_balance: view.emergency.balance,
       investment1_balance: latest.investment1_balance || view.investments.goals[0]?.balance || 0,
       investment2_balance: latest.investment2_balance || view.investments.goals[1]?.balance || 0,
       investment3_balance: latest.investment3_balance || view.investments.goals[2]?.balance || 0,
@@ -212,7 +225,7 @@ export default function Goals() {
     setEditing(false)
   }
 
-  const loading = snapshotsLoading || expensesLoading || investmentsLoading || allInvestmentsLoading
+  const loading = snapshotsLoading || expensesLoading || investmentsLoading || goalsLoading
 
   return (
     <div className="page">
@@ -231,11 +244,14 @@ export default function Goals() {
         </div>
         <div className="page-header-actions">
           <MonthPicker value={month} onChange={setMonth} />
+          <Btn onClick={() => setSheet({})}>Set aside</Btn>
           <Btn onClick={openEditor} variant="ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <RefreshCw size={15} /> Update balances
           </Btn>
         </div>
       </header>
+
+      {sheet && <SetAsideSheet to={sheet.to} out={sheet.out} onClose={() => setSheet(null)} />}
 
       <Card className="goals-tabs-card" style={{ marginBottom: '1rem' }}>
         <div className="goals-tabs" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -301,6 +317,13 @@ export default function Goals() {
 
           {section === 'overview' ? (
         <>
+          <SetAsideCard
+            moves={monthMoves}
+            expenses={expenses}
+            settings={settings}
+            monthLabel={view.focusMonthLabel}
+            onOpen={setSheet}
+          />
           <Card style={{ marginBottom: '1.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap' }}>
               <div
@@ -354,6 +377,14 @@ export default function Goals() {
               sub={`UGX ${fmt(view.investments.totalBalance)} saved`}
               color="var(--accent)"
             />
+            {view.savingsGoals.count > 0 && (
+              <MetricCard
+                label="Savings goals"
+                value={view.savingsGoals.saved}
+                sub={`of UGX ${fmt(view.savingsGoals.target)}`}
+                color="var(--green)"
+              />
+            )}
           </div>
 
           <div
@@ -493,9 +524,10 @@ export default function Goals() {
                 target in about {view.emergency.monthsAtThisPace} month{view.emergency.monthsAtThisPace === 1 ? '' : 's'}.
               </p>
             )}
-            <Link to="/expenses" className="spending-profile-link" style={{ marginTop: 14, display: 'inline-flex' }}>
-              Log on Expenses <ChevronRight size={14} />
-            </Link>
+            <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+              <Btn size="sm" onClick={() => setSheet({ to: 'emergency' })}>Set aside</Btn>
+              <Btn size="sm" variant="ghost" onClick={() => setSheet({ to: 'emergency', out: true })}>Take out</Btn>
+            </div>
           </Card>
 
           <Card>
@@ -504,8 +536,8 @@ export default function Goals() {
               <Link to="/settings" style={{ color: 'var(--accent)', fontWeight: 600 }}>
                 Settings
               </Link>
-              . Update balances when you check your savings account — contributions logged on Expenses show how much you
-              added this month.
+              . What you set aside or take out updates the balance by itself. Use Update balances when your savings
+              account shows a different figure.
             </p>
           </Card>
         </>
@@ -538,11 +570,7 @@ export default function Goals() {
             <MetricCard
               label={`Added (${view.focusMonthLabel})`}
               value={view.investments.contributedThisMonth}
-              sub={
-                view.investments.fromStatements > 0
-                  ? `Expenses UGX ${fmt(view.investments.fromExpenses)} + statements UGX ${fmt(view.investments.fromStatements)}`
-                  : `Budget plan UGX ${fmt(view.investments.monthlyBudget)}/mo`
-              }
+              sub={`Budget plan UGX ${fmt(view.investments.monthlyBudget)}/mo`}
               color="var(--green)"
             />
           </div>
@@ -653,9 +681,9 @@ export default function Goals() {
               <Link to="/investments" className="spending-profile-link">
                 Import investment statements <ChevronRight size={14} />
               </Link>
-              <Link to="/expenses" className="spending-profile-link">
-                Log on Expenses <ChevronRight size={14} />
-              </Link>
+              <button type="button" className="spending-profile-link" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }} onClick={() => setSheet({ to: 'new' })}>
+                Set money aside <ChevronRight size={14} />
+              </button>
               <Link to="/settings" className="spending-profile-link">
                 Edit goal targets <ChevronRight size={14} />
               </Link>
