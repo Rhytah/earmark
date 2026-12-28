@@ -5,7 +5,9 @@ import App from './App.jsx'
 import { captureWebShare } from './lib/smsShare'
 import { captureInviteFromUrl, inviteTokenFromUrl, storePendingInvite } from './lib/sharedProfiles'
 import { listenForAppUrls } from './lib/native'
+import { reloadWhenOutdated } from './lib/freshVersion'
 
+reloadWhenOutdated()
 captureWebShare()
 // Before auth handles the URL: keep a shared-profile invite token until the person signs in.
 captureInviteFromUrl()

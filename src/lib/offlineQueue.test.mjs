@@ -13,7 +13,11 @@ globalThis.CustomEvent = class { constructor(type) { this.type = type } }
 
 const q = await import('./offlineQueue.js')
 
-beforeEach(() => store.clear())
+beforeEach(() => {
+  store.clear()
+  q.setQueueOwner(null)
+  q.setQueueOwner('ann')
+})
 
 test('queued rows show up for their space and dates', () => {
   q.enqueueOffline('expenses', { date: '2026-12-01', amount: 100, shared_profile_id: null })
@@ -57,4 +61,41 @@ test('pending rows can be edited and removed', () => {
 test('network errors are told apart from server errors', () => {
   assert.ok(q.isNetworkError({ message: 'TypeError: Load failed' }))
   assert.ok(!q.isNetworkError({ message: 'new row violates row-level security policy' }))
+})
+
+test("another account on the device never sees or sends someone's entries", async () => {
+  q.enqueueOffline('expenses', { date: '2026-12-01', amount: 1 })
+  q.setQueueOwner(null)
+  assert.equal(q.pendingCount(), 0)
+  q.setQueueOwner('ben')
+  assert.deepEqual(q.pendingRows('expenses'), [])
+  const sent = []
+  const insert = async (table, row) => (sent.push(row), { error: null })
+  assert.deepEqual(await q.flushQueue(insert), { sent: 0, rejected: [], remaining: 0 })
+  q.setQueueOwner('ann')
+  assert.equal((await q.flushQueue(insert)).sent, 1)
+  assert.deepEqual(sent, [{ date: '2026-12-01', amount: 1, user_id: 'ann' }])
+})
+
+test('switching account while sending keeps what was not sent', async () => {
+  q.enqueueOffline('expenses', { date: '2026-12-01', amount: 1 })
+  q.enqueueOffline('expenses', { date: '2026-12-01', amount: 2 })
+  const r = await q.flushQueue(async () => {
+    q.setQueueOwner('ben')
+    return { error: { message: 'new row violates row-level security policy' } }
+  })
+  assert.deepEqual([r.sent, r.rejected.length], [0, 0])
+  q.setQueueOwner('ann')
+  assert.equal(q.pendingCount(), 2)
+  q.clearQueueFor('ann')
+  assert.equal(q.pendingCount(), 0)
+})
+
+test('entries from before accounts were recorded go to the first account that signs in', () => {
+  store.set('earmark:offline-queue', JSON.stringify([{ id: 'offline-1', table: 'expenses', row: { date: '2026-12-01', amount: 5 } }]))
+  q.setQueueOwner('ben')
+  q.setQueueOwner('ann')
+  assert.equal(q.pendingCount(), 0)
+  q.setQueueOwner('ben')
+  assert.equal(q.pendingRows('expenses')[0].amount, 5)
 })
