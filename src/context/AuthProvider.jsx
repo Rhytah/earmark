@@ -3,6 +3,17 @@ import { supabase } from '../lib/supabase'
 import { getAppUrl } from '../lib/appUrl'
 import { AuthContext } from './authContext'
 import { syncFlagsFromUser } from '../lib/userFlags'
+import { setQueueOwner } from '../lib/offlineQueue'
+import { refreshCategoryMemory } from '../lib/categorySuggest'
+
+/** What this device keeps between sign-ins must follow the signed-in account. */
+let deviceUserId = null
+function followUser(user) {
+  syncFlagsFromUser(user)
+  setQueueOwner(user?.id)
+  if ((user?.id ?? null) !== deviceUserId) refreshCategoryMemory()
+  deviceUserId = user?.id ?? null
+}
 
 async function completeAuthRedirect() {
   const searchParams = new URLSearchParams(window.location.search)
@@ -33,7 +44,7 @@ export function AuthProvider({ children }) {
       await completeAuthRedirect()
       const { data } = await supabase.auth.getSession()
       if (!mounted) return
-      syncFlagsFromUser(data.session?.user)
+      followUser(data.session?.user)
       setSession(data.session ?? null)
       setLoading(false)
     }
@@ -45,7 +56,7 @@ export function AuthProvider({ children }) {
     } = supabase.auth.onAuthStateChange((event, nextSession) => {
       if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
       if (event === 'SIGNED_OUT') setPasswordRecovery(false)
-      syncFlagsFromUser(nextSession?.user)
+      followUser(nextSession?.user)
       setSession(nextSession)
       setLoading(false)
     })

@@ -1,5 +1,6 @@
 import { supabase } from './supabase'
 import { edgeFunctionErrorMessage } from './edgeFunctionErrors'
+import { clearQueueFor } from './offlineQueue'
 
 /**
  * Permanently deletes the signed-in user's account, data and files.
@@ -20,6 +21,7 @@ export async function deleteAccount(password) {
   // Remove anything this browser cached for the user, then drop the local session
   // (the server-side session no longer exists).
   if (user?.id) {
+    clearQueueFor(user.id)
     try {
       for (let i = localStorage.length - 1; i >= 0; i--) {
         const key = localStorage.key(i)
