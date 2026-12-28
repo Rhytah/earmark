@@ -12,6 +12,10 @@ import { INVESTMENT_KINDS, buildDraft, draftAmount, findExistingRefs, safeRef, s
 import { classifySender } from '../lib/smsSenders'
 import { SmsInbox, canReadSmsInbox, listenForSmsLinks } from '../lib/native'
 import { LINK_QUEUE_KEY } from '../lib/smsShare'
+import { useAuth } from '../context/useAuth'
+import { draftItem, findRepeat } from '../lib/repeats'
+import { checkRepeat, useRecordedEntries } from '../lib/useRecordedEntries'
+import RepeatNote from './RepeatNote'
 import { Btn } from './UI'
 
 /*
@@ -58,6 +62,7 @@ function wasHandled(body) {
 }
 
 export default function IncomingSmsPrompt() {
+  const userId = useAuth().user?.id
   const { settings } = useAppSettings()
   const { activeSpaceId } = useSpace()
   const toast = useToast()
@@ -188,7 +193,7 @@ export default function IncomingSmsPrompt() {
     // In the prompt a withdrawal is offered as an expense; the user can still dismiss it.
     if (tx.kind === 'transfer' && d.kind === 'skip') d.kind = 'expense'
     const check = tx.ref ? findExistingRefs([tx.ref]).catch(() => new Set()) : Promise.resolve(new Set())
-    check.then((found) => {
+    check.then(async (found) => {
       if (cancelled) return
       if (tx.ref && found.has(safeRef(tx.ref))) {
         removeItem(current)
@@ -200,7 +205,10 @@ export default function IncomingSmsPrompt() {
         sender &&
         (rules.current?.auto_senders ?? []).includes(sender.group === 'bank' ? 'Bank' : sender.name) &&
         (tx.kind === 'expense' || tx.kind === 'income')
-      if (trusted) {
+      // Possibly added already, by hand or from a statement: ask instead.
+      const repeat = trusted ? await checkRepeat(draftItem(d), { userId, spaceId: activeSpaceId }) : null
+      if (cancelled) return
+      if (trusted && !repeat) {
         removeItem(current)
         saveDrafts([d], { includeFees: true, fallbackCategory: categories[0], sharedProfileId: activeSpaceId }).then((res) => {
           if (res.error) {
@@ -226,7 +234,11 @@ export default function IncomingSmsPrompt() {
     return () => {
       cancelled = true
     }
-  }, [current, categories, paymentMethods, incomeSources, removeItem, parseOne, activeSpaceId, toast, settings.investments_category])
+  }, [current, categories, paymentMethods, incomeSources, removeItem, parseOne, activeSpaceId, userId, toast, settings.investments_category])
+
+  const shown = current && draft && draftFor === current.id ? draftItem(draft) : null
+  const recorded = useRecordedEntries([shown?.date])
+  const repeat = shown ? findRepeat(shown, recorded) : null
 
   if (!current || !draft || draftFor !== current.id) return null
 
@@ -355,9 +367,15 @@ export default function IncomingSmsPrompt() {
         </div>
       )}
 
+      {repeat && (
+        <div style={{ marginTop: 10 }}>
+          <RepeatNote entry={repeat} question="Dismiss this if it’s the same money." />
+        </div>
+      )}
+
       <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
         <Btn onClick={() => void accept()} disabled={busy || amount <= 0 || !draft.date} style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'center', whiteSpace: 'nowrap' }}>
-          <Check size={15} /> {busy ? 'Adding…' : `Add to ${target}`}
+          <Check size={15} /> {busy ? 'Adding…' : repeat ? 'Add it anyway' : `Add to ${target}`}
         </Btn>
         <Btn variant="ghost" onClick={() => removeItem(current)} disabled={busy}>
           Dismiss

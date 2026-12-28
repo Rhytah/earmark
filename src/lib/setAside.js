@@ -151,17 +151,21 @@ const dayGap = (a, b) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b
 
 /**
  * Something already recorded that looks like this same money: same amount and direction,
- * within 5 days. Returns { what: 'expense' | 'saving', name, date } or null.
+ * within 5 days, or any time in the same month for the same `place` (goal, fund, policy)
+ * and for savings logged as an expense. Returns { what: 'expense' | 'saving', name, date } or null.
  */
-export function findSameMoney({ amount, date, out = false, expenses = [], moves = [], settings, looksSaved = () => false }) {
+export function findSameMoney({ amount, date, place = '', out = false, expenses = [], moves = [], settings, looksSaved = () => false }) {
   const n = Number(amount) || 0
   if (!n || !date) return null
   const near = (d) => dayGap(String(d), date) <= 5
-  const move = moves.find((m) => near(m.date) && Math.abs(m.net - (out ? -n : n)) < 1)
+  const sameMonth = (d) => String(d).slice(0, 7) === date.slice(0, 7)
+  const move = moves.find(
+    (m) => (near(m.date) || (sameMonth(m.date) && clean(m.name) === clean(place))) && Math.abs(m.net - (out ? -n : n)) < 1,
+  )
   if (move) return { what: 'saving', name: move.name, date: move.date }
   if (out) return null
   const e = expenses.find(
-    (x) => near(x.date) && Math.abs(amountOf(x) - n) < 1 && (isSavingsCategory(x.category, settings) || looksSaved(x)),
+    (x) => (near(x.date) || sameMonth(x.date)) && Math.abs(amountOf(x) - n) < 1 && (isSavingsCategory(x.category, settings) || looksSaved(x)),
   )
   return e ? { what: 'expense', name: e.description || e.category, date: String(e.date) } : null
 }

@@ -7,6 +7,10 @@ import { fmt } from '../lib/constants'
 import CategorySelect from './CategorySelect'
 import { useSpace } from '../context/useSpace'
 import { suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
+import { useToast } from '../context/toastContext'
+import { findRepeat } from '../lib/repeats'
+import { useRecordedEntries } from '../lib/useRecordedEntries'
+import RepeatNote from './RepeatNote'
 import { Btn, Card } from './UI'
 
 const IMAGE_ACCEPT = 'image/*,image/jpeg,image/png,image/webp,image/heic'
@@ -25,6 +29,7 @@ function isAllowedReceiptFile(file) {
 
 export default function ScanReceiptModal({ categories, paymentMethods, onAdd, onAddMany, onClose }) {
   const { activeSpaceId } = useSpace()
+  const toast = useToast()
   const cameraInputRef = useRef(null)
   const fileInputRef = useRef(null)
   const [file, setFile] = useState(null)
@@ -74,6 +79,23 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
   const itemsTotal = items.reduce((s, i) => s + (Number(i.amount) || 0), 0)
   const receiptTotal = Number(form?.amount) || 0
   const rest = receiptTotal - itemsTotal
+
+  // Typed in already, scanned before, or added from a message or statement?
+  const recorded = useRecordedEntries([form?.date])
+  const repeat = form
+    ? findRepeat(
+        {
+          date: form.date,
+          amounts: byItem ? [receiptTotal, itemsTotal] : [receiptTotal],
+          text: [form.description, ...items.map((i) => i.description)].join(' '),
+          category: form.category,
+        },
+        recorded,
+      )
+    : null
+  // The expense is saved by now, so the form closes: saving again would log it twice.
+  const receiptFailed = (err) =>
+    toast({ tone: 'error', message: `Saved, but the receipt photo didn't upload. Attach it from the list. ${err.message || ''}`.trim() })
 
   const handleFile = (next) => {
     if (next && !isAllowedReceiptFile(next)) {
@@ -179,9 +201,7 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         const { path, name } = await uploadExpenseReceipt(file, ids[0])
         await attachReceiptToExpenses(ids, path, name)
       } catch (uploadErr) {
-        setError(uploadErr.message || 'Items saved but receipt upload failed.')
-        setSaving(false)
-        return
+        receiptFailed(uploadErr)
       }
     }
     setSaving(false)
@@ -217,9 +237,7 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
         const { path, name } = await uploadExpenseReceipt(file, data.id)
         await attachReceiptToExpense(data.id, path, name)
       } catch (uploadErr) {
-        setError(uploadErr.message || 'Expense saved but receipt upload failed.')
-        setSaving(false)
-        return
+        receiptFailed(uploadErr)
       }
     }
     setSaving(false)
@@ -442,10 +460,17 @@ export default function ScanReceiptModal({ categories, paymentMethods, onAdd, on
                 </select>,
               )}
             </div>
+            {repeat && (
+              <div style={{ marginTop: 14 }}>
+                <RepeatNote entry={repeat}>
+                  <button type="button" onClick={onClose} disabled={saving}>Don&apos;t add it</button>
+                </RepeatNote>
+              </div>
+            )}
             {error && <div style={{ color: 'var(--red)', fontSize: 12, marginTop: 10 }}>{error}</div>}
             <div style={{ display: 'flex', gap: 10, marginTop: 14, flexWrap: 'wrap' }}>
               <Btn onClick={() => void handleSave()} disabled={saving}>
-                {saving ? 'Saving…' : byItem ? `Save ${items.length + (keepRest && rest >= 1 ? 1 : 0)} expenses` : 'Save expense'}
+                {saving ? 'Saving…' : repeat ? 'Save it anyway' : byItem ? `Save ${items.length + (keepRest && rest >= 1 ? 1 : 0)} expenses` : 'Save expense'}
               </Btn>
               <Btn variant="ghost" onClick={() => setForm(null)} disabled={saving || Boolean(scanning)}>
                 Scan again

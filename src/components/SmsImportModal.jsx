@@ -13,6 +13,8 @@ import { canReadSmsInbox, isNativeApp } from '../lib/native'
 import AutoImportSettings from './AutoImportSettings'
 import SmsAutomationSettings from './SmsAutomationSettings'
 import SmsSenderPicker from './SmsSenderPicker'
+import { draftItem, findRepeats, repeatText } from '../lib/repeats'
+import { useRecordedEntries } from '../lib/useRecordedEntries'
 import { Card, Btn } from './UI'
 
 // Android website: once added to the home screen, Earmark shows up in the share sheet.
@@ -81,9 +83,14 @@ export default function SmsImportModal({ onClose, onImported }) {
 
   const update = (id, patch) => setRows((prev) => prev.map((r) => (r.id === id ? { ...r, ...patch } : r)))
 
+  // Typed in, scanned or added from a statement already? Left out unless you tick it yourself.
+  const recorded = useRecordedEntries(rows.map((r) => r.date))
+  const repeats = useMemo(() => findRepeats(rows.map(draftItem).filter(Boolean), recorded), [rows, recorded])
+  const included = (r) => r.kind !== 'skip' && r.include && (!repeats.has(r.id) || Boolean(r.ticked))
+
   const amountFor = (r) => draftAmount(r, includeFees)
 
-  const chosen = rows.filter((r) => r.include && r.kind !== 'skip' && amountFor(r) > 0 && r.date)
+  const chosen = rows.filter((r) => included(r) && amountFor(r) > 0 && r.date)
   const expenseRows = chosen.filter((r) => r.kind === 'expense')
   const incomeRows = chosen.filter((r) => r.kind === 'income')
   const investmentRows = chosen.filter((r) => r.kind === 'investment')
@@ -206,7 +213,8 @@ export default function SmsImportModal({ onClose, onImported }) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {rows.map((r) => {
                 const dup = r.tx.ref && existing.has(safeRef(r.tx.ref))
-                const muted = !r.include || r.kind === 'skip'
+                const muted = !included(r)
+                const repeat = !dup && repeats.get(r.id)
                 return (
                   <div
                     key={r.id}
@@ -221,9 +229,9 @@ export default function SmsImportModal({ onClose, onImported }) {
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <input
                         type="checkbox"
-                        checked={r.include && r.kind !== 'skip'}
+                        checked={included(r)}
                         disabled={r.kind === 'skip'}
-                        onChange={(e) => update(r.id, { include: e.target.checked })}
+                        onChange={(e) => update(r.id, { include: e.target.checked, ticked: e.target.checked })}
                         aria-label="Import this transaction"
                         style={{ width: 'auto' }}
                       />
@@ -271,6 +279,11 @@ export default function SmsImportModal({ onClose, onImported }) {
                     {dup && (
                       <div style={{ fontSize: 11, color: 'var(--amber)', marginTop: 6 }}>
                         Already in Earmark (Ref {r.tx.ref}). Unticked so it isn&apos;t added twice.
+                      </div>
+                    )}
+                    {repeat && (
+                      <div style={{ fontSize: 11, color: 'var(--amber)', marginTop: 6 }}>
+                        {repeatText(repeat)} Tick it if this is different money.
                       </div>
                     )}
                     {r.tx.dateGuessed && r.kind !== 'skip' && (
