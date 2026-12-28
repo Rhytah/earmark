@@ -27,6 +27,12 @@ export default function SpendingProfile({ profile, compact = false }) {
   const { archetype, confidence, metrics, categoryShares, weekdayPattern, paymentMix, topMerchants, tips, dataQuality, insights, budgetAdherence } = profile
   const maxWeekday = Math.max(...weekdayPattern.map((d) => d.amount), 1)
 
+  const split = [
+    { label: 'Needs', share: metrics.needsShare, color: 'var(--teal)' },
+    { label: 'Wants', share: metrics.wantsShare, color: 'var(--amber)' },
+    { label: 'Savings', share: metrics.savingsShare, color: 'var(--green)' },
+  ]
+
   if (compact) {
     return (
       <Card style={{ marginBottom: '1.5rem' }}>
@@ -107,20 +113,19 @@ export default function SpendingProfile({ profile, compact = false }) {
       <div className="spending-profile-grid">
         <div className="spending-profile-panel">
           <div className="spending-profile-panel-title">Needs / wants / savings</div>
-          <div className="spending-profile-split">
-            <div style={{ flex: metrics.needsShare }}>
-              <div className="spending-profile-bar" style={{ background: 'var(--teal)' }} />
-              <span>Needs {metrics.needsShare}%</span>
-            </div>
-            <div style={{ flex: metrics.wantsShare }}>
-              <div className="spending-profile-bar" style={{ background: 'var(--amber)' }} />
-              <span>Wants {metrics.wantsShare}%</span>
-            </div>
-            <div style={{ flex: Math.max(metrics.savingsShare, 1) }}>
-              <div className="spending-profile-bar" style={{ background: 'var(--green)' }} />
-              <span>Savings {metrics.savingsShare}%</span>
-            </div>
+          <div className="spending-profile-split" aria-hidden="true">
+            {split.filter((part) => part.share > 0).map((part) => (
+              <div key={part.label} style={{ flexGrow: part.share, background: part.color }} />
+            ))}
           </div>
+          <ul className="spending-profile-split-legend">
+            {split.map((part) => (
+              <li key={part.label}>
+                <span className="breakdown-row-dot" style={{ background: part.color }} />
+                {part.label} <strong>{part.share}%</strong>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="spending-profile-panel">
@@ -141,24 +146,25 @@ export default function SpendingProfile({ profile, compact = false }) {
       </div>
 
       {budgetAdherence.length > 0 && (
-        <div style={{ marginTop: 14 }}>
+        <div className="spending-profile-section">
           <div className="spending-profile-panel-title">Budget adherence</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+          <div className="spending-profile-list">
             {budgetAdherence.map((row) => (
-              <div key={row.category} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: row.color || 'var(--muted)' }} />
-                <span style={{ flex: 1 }}>{row.category}</span>
-                <span style={{ color: 'var(--muted)', fontSize: 12 }}>
-                  UGX {fmt(row.monthlyAvg)} / {fmt(row.budgetAmount)}
-                </span>
-                <span
-                  style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    color: row.status === 'over' ? 'var(--red)' : row.status === 'under' ? 'var(--green)' : 'var(--muted)',
-                  }}
-                >
-                  {row.status === 'over' ? 'Over' : row.status === 'under' ? 'Under' : 'On track'}
+              <div key={row.category} className="spending-profile-list-row">
+                <span className="breakdown-row-dot" style={{ background: row.color || 'var(--muted)' }} />
+                <span className="spending-profile-list-name">{row.category}</span>
+                <span className="spending-profile-list-end">
+                  <span className="spending-profile-list-amount">
+                    UGX {fmt(row.monthlyAvg)} / {fmt(row.budgetAmount)}
+                  </span>
+                  <span
+                    className="spending-profile-list-status"
+                    style={{
+                      color: row.status === 'over' ? 'var(--red)' : row.status === 'under' ? 'var(--green)' : 'var(--muted)',
+                    }}
+                  >
+                    {row.status === 'over' ? 'Over' : row.status === 'under' ? 'Under' : 'On track'}
+                  </span>
                 </span>
               </div>
             ))}
@@ -167,18 +173,19 @@ export default function SpendingProfile({ profile, compact = false }) {
       )}
 
       {categoryShares.length > 0 && (
-        <div style={{ marginTop: 14 }}>
+        <div className="spending-profile-section">
           <div className="spending-profile-panel-title">Category mix</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+          <div className="spending-profile-list">
             {categoryShares.map((c) => (
-              <div key={c.category} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 2, background: c.color || 'var(--muted)', flexShrink: 0 }} />
-                <span style={{ flex: 1 }}>
+              <div key={c.category} className="spending-profile-list-row">
+                <span className="breakdown-row-dot" style={{ background: c.color || 'var(--muted)' }} />
+                <span className="spending-profile-list-name">
                   {c.category}
                   {!c.mapped && <span style={{ color: 'var(--amber)', fontSize: 11, marginLeft: 6 }}>unmapped</span>}
                 </span>
-                <span style={{ color: 'var(--muted)' }}>{c.pct}%</span>
-                <strong>UGX {fmt(c.amount)}</strong>
+                <span className="spending-profile-list-amount">
+                  {c.pct}% <strong>UGX {fmt(c.amount)}</strong>
+                </span>
               </div>
             ))}
           </div>
@@ -186,7 +193,7 @@ export default function SpendingProfile({ profile, compact = false }) {
       )}
 
       {(paymentMix.length > 0 || topMerchants.length > 0) && (
-        <div className="spending-profile-grid" style={{ marginTop: 14 }}>
+        <div className="spending-profile-grid spending-profile-section">
           {paymentMix.length > 0 && (
             <div className="spending-profile-panel">
               <div className="spending-profile-panel-title">Payment methods</div>
