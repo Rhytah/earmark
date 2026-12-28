@@ -1,3 +1,4 @@
+import { normalizeItems } from './budgetItems'
 import { withMonthly } from './budgetPeriods'
 
 /** Normalise a budget line list (same shape as app_settings.budget, periods included). */
@@ -12,6 +13,7 @@ export function normalizeBudget(raw) {
         timing: b?.timing,
         due_months: b?.due_months,
       })
+      const items = normalizeItems(b?.items)
       return {
         category: String(b?.category ?? '').trim().slice(0, 100),
         amount,
@@ -21,9 +23,20 @@ export function normalizeBudget(raw) {
         period_amount,
         timing,
         due_months,
+        ...(items.length ? { items } : {}),
       }
     })
     .filter((b) => b.category)
+}
+
+/** Budget lines without the items tracked in them. */
+export function withoutItems(budget) {
+  return (budget || []).map((line) => {
+    if (!line.items) return line
+    const copy = { ...line }
+    delete copy.items
+    return copy
+  })
 }
 
 /**
@@ -34,7 +47,8 @@ export function spaceSettings(personal, space) {
   const budget = normalizeBudget(space?.budget)
   return {
     ...personal,
-    budget: budget.length ? budget : personal.budget,
+    // Your own items follow your own expenses, so they stay out of the shared view.
+    budget: budget.length ? budget : withoutItems(personal.budget),
     salary: 0,
     extra_income: [],
   }

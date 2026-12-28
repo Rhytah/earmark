@@ -14,9 +14,12 @@ import { incomeSummary, sumCarriedOver, sumLoggedIncome } from '../lib/income'
 import { previousMonth } from '../lib/monthReview'
 import { normalizeBudget } from '../lib/sharedBudget'
 import { saveSharedBudget } from '../lib/sharedProfiles'
+import { ITEM_HISTORY_MONTHS, deleteItem, monthlyCost, normalizeItems, plural, saveItem, trackBudgetItems } from '../lib/budgetItems'
 import { confirmAction } from '../lib/confirm'
 import { Card, Spinner } from '../components/UI'
 import BudgetLineSheet from '../components/BudgetLineSheet'
+import BudgetItems from '../components/BudgetItems'
+import BudgetItemSheet from '../components/BudgetItemSheet'
 
 const today = () => {
   const d = new Date()
@@ -42,7 +45,7 @@ function nextDue(line, fromYm) {
   return MONTH_SHORT[next - 1]
 }
 
-function LineRow({ row, view, rangeStartYm, onOpen }) {
+function LineRow({ row, view, rangeStartYm, items, onOpen }) {
   const { line, planned, spent, left, over, pct } = row
   const l = normalizeLine(line)
   const savings = line.type === 'savings'
@@ -75,6 +78,12 @@ function LineRow({ row, view, rangeStartYm, onOpen }) {
                   : `UGX ${fmt(left)} left`}
           </span>
         </span>
+        {items && (
+          <span className={`item-note${items.due ? ' is-warn' : ''}`}>
+            {plural(items.count, 'item')}
+            {items.due > 0 && ` · ${items.due} to refill soon`}
+          </span>
+        )}
       </span>
     </button>
   )
@@ -89,6 +98,7 @@ export default function Budget() {
   const [view, setViewState] = useState(readView)
   const [anchor, setAnchor] = useState(today)
   const [editing, setEditing] = useState(null) // null | { line } (line null = new)
+  const [openItem, setOpenItem] = useState(null) // null | 'new' | item id
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -108,7 +118,17 @@ export default function Budget() {
   const { entries } = useIncomeRange(range.start, range.end)
   const { transactions } = useInvestmentsRange(range.start, range.end)
   const lastMonth = previousMonth(getCurrentMonth())
-  const { expenses: history } = useExpensesHistory(3, lastMonth)
+  const { expenses: history, loading: historyLoading } = useExpensesHistory(ITEM_HISTORY_MONTHS)
+  const itemRows = useMemo(() => trackBudgetItems(budget, history, today()), [budget, history])
+  const itemsByLine = useMemo(() => {
+    const map = {}
+    for (const r of itemRows) {
+      const m = (map[r.category] ||= { count: 0, due: 0 })
+      m.count += 1
+      if (r.state === 'out' || r.state === 'low') m.due += 1
+    }
+    return map
+  }, [itemRows])
 
   const model = useMemo(() => {
     const spentByCategory = {}
@@ -135,10 +155,14 @@ export default function Budget() {
       if (!name) return null
       let last = 0
       let total = 0
+      const [y, m] = lastMonth.split('-').map(Number)
+      const from = new Date(y, m - 3, 1)
+      const first = `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, '0')}`
       for (const e of history) {
-        if (e.category !== name) continue
+        const ym = String(e.date).slice(0, 7)
+        if (e.category !== name || ym < first || ym > lastMonth) continue
         total += Number(e.amount || 0)
-        if (String(e.date).startsWith(lastMonth)) last += Number(e.amount || 0)
+        if (ym === lastMonth) last += Number(e.amount || 0)
       }
       return { lastMonth: Math.round(last), average: Math.round(total / 3) }
     },
@@ -184,7 +208,9 @@ export default function Budget() {
     if (result.error) return setError(result.error)
     const ok = await confirmAction({
       title: `Delete ${name}?`,
-      message: 'Past expenses keep their category; they’ll show as not in your budget.',
+      message: `Past expenses keep their category; they’ll show as not in your budget.${
+        editing.line.items?.length ? ' The items you track in it are deleted.' : ''
+      }`,
       confirmLabel: 'Delete',
       danger: true,
     })
@@ -200,6 +226,56 @@ export default function Budget() {
       setBusy(false)
     }
   }
+
+  const saveBudgetItem = async (category, draft) => {
+    const result = saveItem(budget, category, draft)
+    if (result.error) {
+      setError(result.error)
+      return false
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await persist(result.budget)
+      toast(draft.id ? `Updated ${result.item.name}` : `Tracking ${result.item.name}`)
+      setOpenItem(result.item.id)
+      return true
+    } catch (err) {
+      setError(err.message)
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const removeItem = async () => {
+    const row = itemRows.find((r) => r.item.id === openItem)
+    if (!row) return
+    const ok = await confirmAction({
+      title: `Stop tracking ${row.item.name}?`,
+      message: 'Its plan and what you said was left are deleted. Your expenses stay.',
+      confirmLabel: 'Delete',
+      danger: true,
+    })
+    if (!ok) return
+    setBusy(true)
+    try {
+      await persist(deleteItem(budget, row.item.id))
+      toast(`Deleted ${row.item.name}`)
+      setOpenItem(null)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const showItem = (id) => {
+    setError('')
+    setOpenItem(id)
+  }
+  const closeItem = useCallback(() => setOpenItem(null), [])
+  const openRow = itemRows.find((r) => r.item.id === openItem) ?? null
 
   const open = (line) => {
     setError('')
@@ -319,6 +395,9 @@ export default function Budget() {
         <Spinner />
       ) : (
         <>
+          {!historyLoading && budget.length > 0 && (
+            <BudgetItems rows={itemRows} onOpen={(row) => showItem(row.item.id)} onAdd={() => showItem('new')} />
+          )}
           {model.groups.map((g) => (
             <section key={g.id} className="budget-group" aria-labelledby={`budget-group-${g.id}`}>
               <div className="budget-group-head">
@@ -332,7 +411,14 @@ export default function Budget() {
               </div>
               <div className="budget-lines">
                 {g.lines.map((row) => (
-                  <LineRow key={row.line.category} row={row} view={view} rangeStartYm={startYm} onOpen={open} />
+                  <LineRow
+                    key={row.line.category}
+                    row={row}
+                    view={view}
+                    rangeStartYm={startYm}
+                    items={historyLoading ? null : itemsByLine[row.line.category]}
+                    onOpen={open}
+                  />
                 ))}
               </div>
             </section>
@@ -395,12 +481,29 @@ export default function Budget() {
           line={editing.line ?? (editing.preset ? { category: editing.preset, type: 'variable', amount: 0 } : null)}
           isNew={!editing.line}
           usedColors={budget.map((b) => b.color)}
+          itemsMonthly={normalizeItems(editing.line?.items).reduce((s, i) => s + monthlyCost(i), 0)}
           history={historyFor(editing.line?.category ?? editing.preset)}
           busy={busy}
           error={error}
           onSave={save}
           onDelete={remove}
           onClose={() => setEditing(null)}
+        />
+      )}
+
+      {(openItem === 'new' || openRow) && (
+        <BudgetItemSheet
+          key={openItem}
+          row={openRow}
+          lines={budget.filter((b) => b.type !== 'savings' || b.category === openRow?.category)}
+          budget={budget}
+          expenses={history}
+          today={today()}
+          busy={busy}
+          error={error}
+          onSave={saveBudgetItem}
+          onDelete={removeItem}
+          onClose={closeItem}
         />
       )}
     </div>
