@@ -84,6 +84,7 @@ export function deriveInvestmentBalancesFromTransactions(allTransactions, invest
   return {
     goalBalances: goalMeta.map((g) => g.balance),
     goalMeta,
+    unassigned: assets.reduce((sum, [asset, d]) => (assignedAssets.has(asset) ? sum : sum + Math.max(0, d.balance)), 0),
     byAsset,
     totalFromLogged: assets.reduce((sum, [, data]) => sum + Math.max(0, data.balance), 0),
     hasLoggedActivity: (allTransactions || []).length > 0,
@@ -202,12 +203,14 @@ export function buildGoalsView({
     }
   })
 
-  const totalInvestmentBalance = investBalances.reduce((s, v) => s + v, 0)
+  const inGoals = investBalances.reduce((s, v) => s + v, 0)
+  // With fewer than three goals, investments no goal covers are still money saved.
+  const totalInvestmentBalance = inGoals + (investment_goals.length < 3 ? derived.unassigned : 0)
   const totalInvestmentTarget = investmentGoals.reduce((s, g) => s + g.target, 0)
-  const totalInvestmentGap = Math.max(0, totalInvestmentTarget - totalInvestmentBalance)
+  const totalInvestmentGap = Math.max(0, totalInvestmentTarget - inGoals)
   const totalInvestmentPct =
     totalInvestmentTarget > 0
-      ? Math.min(100, Math.round((totalInvestmentBalance / totalInvestmentTarget) * 100))
+      ? Math.min(100, Math.round((inGoals / totalInvestmentTarget) * 100))
       : 0
 
   const totalSaved = emergencyBalance + totalInvestmentBalance + goalsSaved

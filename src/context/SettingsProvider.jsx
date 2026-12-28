@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { DEFAULT_APP_SETTINGS } from '../lib/constants'
+import { BLANK_APP_SETTINGS, DEFAULT_APP_SETTINGS } from '../lib/constants'
+import { isDemoUser } from '../lib/demo'
 import { mergeDefaults, normalizeGamification, rowToSettings, settingsToRow } from '../lib/settingsDb'
+import { TRACKER_PRESETS, createTrackerFromPreset } from '../lib/trackers'
 import { normalizeTrackingReminders } from '../lib/trackingReminders'
 import { useAuth } from './useAuth'
 import { AppSettingsContext, PersonalSettingsContext } from './settingsContext'
@@ -9,6 +11,7 @@ import { AppSettingsContext, PersonalSettingsContext } from './settingsContext'
 export function SettingsProvider({ children }) {
   const { user } = useAuth()
   const userId = user?.id
+  const isDemo = isDemoUser(user)
   const [settings, setSettings] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
@@ -37,7 +40,11 @@ export function SettingsProvider({ children }) {
     }
 
     if (!data) {
-      const row = settingsToRow(DEFAULT_APP_SETTINGS, userId)
+      // The sample-data demo needs its example budget and Gym habit; a real account starts empty.
+      const start = isDemo
+        ? { ...DEFAULT_APP_SETTINGS, trackers: [createTrackerFromPreset(TRACKER_PRESETS[0])] }
+        : BLANK_APP_SETTINGS
+      const row = settingsToRow(start, userId)
       const { data: created, error: insertError } = await supabase
         .from('app_settings')
         .insert(row)
@@ -57,7 +64,7 @@ export function SettingsProvider({ children }) {
 
     setSettings(rowToSettings(data))
     setLoading(false)
-  }, [userId])
+  }, [userId, isDemo])
 
   useEffect(() => {
     void Promise.resolve().then(() => load())
@@ -101,7 +108,7 @@ export function SettingsProvider({ children }) {
       }
 
       setSettings((prev) => ({
-        ...(prev ?? DEFAULT_APP_SETTINGS),
+        ...(prev ?? BLANK_APP_SETTINGS),
         gamification: normalized,
       }))
       return { error: null }
@@ -125,7 +132,7 @@ export function SettingsProvider({ children }) {
       }
 
       setSettings((prev) => ({
-        ...(prev ?? DEFAULT_APP_SETTINGS),
+        ...(prev ?? BLANK_APP_SETTINGS),
         tracking_reminders: normalized,
       }))
       return { error: null }
@@ -135,7 +142,7 @@ export function SettingsProvider({ children }) {
 
   const value = useMemo(
     () => ({
-      settings: settings ?? DEFAULT_APP_SETTINGS,
+      settings: settings ?? BLANK_APP_SETTINGS,
       loading,
       error,
       reload: load,

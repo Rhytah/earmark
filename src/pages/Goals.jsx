@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer } from 'recharts'
 import { Shield, TrendingUp, Target, X, ChevronRight, PiggyBank, RefreshCw } from 'lucide-react'
@@ -141,9 +141,9 @@ function UpdateBalancesModal({ onClose, onSave, saving, form, setForm, emergency
             <input type="month" value={form.month} onChange={(e) => set('month', e.target.value)} />
           </div>
           {field(`${emergencyCategory} balance (UGX)`, 'emergency_balance')}
-          {field(`${investmentGoals[0]?.label ?? 'Goal 1'} balance (UGX)`, 'investment1_balance')}
-          {field(`${investmentGoals[1]?.label ?? 'Goal 2'} balance (UGX)`, 'investment2_balance')}
-          {field(`${investmentGoals[2]?.label ?? 'Goal 3'} balance (UGX)`, 'investment3_balance')}
+          {investmentGoals.map((g, i) => (
+            <Fragment key={i}>{field(`${g.label} balance (UGX)`, `investment${i + 1}_balance`)}</Fragment>
+          ))}
           <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
             <Btn onClick={() => void onSave()} disabled={saving} style={{ flex: 1 }}>
               {saving ? 'Saving…' : 'Save balances'}
@@ -233,7 +233,7 @@ export default function Goals() {
         <div>
           <h1 className="page-title">Goals</h1>
           <p className="page-subtitle">
-            {view.totals.pct}% toward your savings targets
+            {view.totals.target > 0 ? `${view.totals.pct}% toward your savings targets` : 'What you are saving, and what it is for'}
             {view.latestSnapshotLabel && (
               <span style={{ color: 'var(--muted)', fontWeight: 400 }}>
                 {' '}
@@ -343,17 +343,17 @@ export default function Goals() {
                 <div style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 4 }}>Total saved</div>
                 <div style={{ fontSize: 26, fontWeight: 800 }}>UGX {fmt(view.totals.saved)}</div>
                 <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
-                  of UGX {fmt(view.totals.target)} combined target ({view.totals.pct}%)
+                  {view.totals.target > 0 ? (
+                    <>of UGX {fmt(view.totals.target)} combined target ({view.totals.pct}%)</>
+                  ) : (
+                    <Link to="/settings#income" className="inline-link">Set a target to see your progress</Link>
+                  )}
                 </div>
               </div>
             </div>
-            <ProgressBar
-              value={view.totals.saved}
-              max={Math.max(1, view.totals.target)}
-              color="var(--accent)"
-              height={12}
-              showPct
-            />
+            {view.totals.target > 0 && (
+              <ProgressBar value={view.totals.saved} max={view.totals.target} color="var(--accent)" height={12} showPct />
+            )}
           </Card>
 
           <div className="metric-grid" style={{ marginBottom: '1.5rem' }}>
@@ -365,16 +365,16 @@ export default function Goals() {
             />
             <MetricCard
               label="Emergency fund"
-              value={view.emergency.pct}
-              prefix=""
-              sub={`UGX ${fmt(view.emergency.balance)} saved`}
+              value={view.emergency.target > 0 ? view.emergency.pct : view.emergency.balance}
+              prefix={view.emergency.target > 0 ? '' : undefined}
+              sub={view.emergency.target > 0 ? `UGX ${fmt(view.emergency.balance)} saved` : 'No target yet'}
               color="var(--green)"
             />
             <MetricCard
               label="Investment goals"
-              value={view.investments.totalPct}
-              prefix=""
-              sub={`UGX ${fmt(view.investments.totalBalance)} saved`}
+              value={investment_goals.length ? view.investments.totalPct : view.investments.totalBalance}
+              prefix={investment_goals.length ? '' : undefined}
+              sub={investment_goals.length ? `UGX ${fmt(view.investments.totalBalance)} saved` : 'No goals yet'}
               color="var(--accent)"
             />
             {view.savingsGoals.count > 0 && (
@@ -400,11 +400,22 @@ export default function Goals() {
                 <Shield size={18} style={{ color: 'var(--green)' }} />
                 <SectionTitle style={{ margin: 0 }}>Emergency fund</SectionTitle>
               </div>
-              <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--green)' }}>{view.emergency.pct}%</div>
-              <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 10px' }}>
-                UGX {fmt(view.emergency.balance)} of UGX {fmt(view.emergency.target)}
-              </div>
-              <ProgressBar value={view.emergency.balance} max={Math.max(1, view.emergency.target)} color="var(--green)" height={8} />
+              {view.emergency.target > 0 ? (
+                <>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--green)' }}>{view.emergency.pct}%</div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 10px' }}>
+                    UGX {fmt(view.emergency.balance)} of UGX {fmt(view.emergency.target)}
+                  </div>
+                  <ProgressBar value={view.emergency.balance} max={view.emergency.target} color="var(--green)" height={8} />
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--green)' }}>UGX {fmt(view.emergency.balance)}</div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+                    No target yet. <Link to="/settings#income" className="inline-link">Set one</Link>
+                  </div>
+                </>
+              )}
               <button type="button" onClick={() => setSection('emergency')} className="spending-profile-link" style={{ marginTop: 12, display: 'inline-flex', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
                 View details <ChevronRight size={14} />
               </button>
@@ -415,16 +426,22 @@ export default function Goals() {
                 <TrendingUp size={18} style={{ color: 'var(--accent)' }} />
                 <SectionTitle style={{ margin: 0 }}>Investments</SectionTitle>
               </div>
-              <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--accent)' }}>{view.investments.totalPct}%</div>
-              <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 10px' }}>
-                UGX {fmt(view.investments.totalBalance)} of UGX {fmt(view.investments.totalTarget)}
-              </div>
-              <ProgressBar
-                value={view.investments.totalBalance}
-                max={Math.max(1, view.investments.totalTarget)}
-                color="var(--accent)"
-                height={8}
-              />
+              {investment_goals.length > 0 ? (
+                <>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--accent)' }}>{view.investments.totalPct}%</div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', margin: '4px 0 10px' }}>
+                    UGX {fmt(view.investments.totalBalance)} of UGX {fmt(view.investments.totalTarget)}
+                  </div>
+                  <ProgressBar value={view.investments.totalPct} max={100} color="var(--accent)" height={8} />
+                </>
+              ) : (
+                <>
+                  <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--accent)' }}>UGX {fmt(view.investments.totalBalance)}</div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+                    No goals yet. <Link to="/settings#income" className="inline-link">Add one</Link>
+                  </div>
+                </>
+              )}
               <button type="button" onClick={() => setSection('investments')} className="spending-profile-link" style={{ marginTop: 12, display: 'inline-flex', background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
                 View goals <ChevronRight size={14} />
               </button>
@@ -478,15 +495,13 @@ export default function Goals() {
                       : 'Set a target in Settings to track your emergency fund.'}
                 </p>
               </div>
-              <Badge color={view.emergency.status.color}>{view.emergency.status.label}</Badge>
+              {view.emergency.target > 0 && <Badge color={view.emergency.status.color}>{view.emergency.status.label}</Badge>}
             </div>
-            <ProgressBar
-              value={view.emergency.balance}
-              max={Math.max(1, view.emergency.target)}
-              color="var(--green)"
-              height={14}
-              showPct
-            />
+            {view.emergency.target > 0 ? (
+              <ProgressBar value={view.emergency.balance} max={view.emergency.target} color="var(--green)" height={14} showPct />
+            ) : (
+              <Link to="/settings#income" className="inline-link">Set a target</Link>
+            )}
           </Card>
 
           <div className="metric-grid" style={{ marginBottom: '1.5rem' }}>
@@ -549,18 +564,17 @@ export default function Goals() {
               <div style={{ flex: 1 }}>
                 <SectionTitle style={{ marginBottom: 4 }}>Long-term investment goals</SectionTitle>
                 <p style={{ fontSize: 14, color: 'var(--text)', margin: 0, lineHeight: 1.5 }}>
-                  UGX {fmt(view.investments.totalBalance)} saved across {investment_goals.length} goals —{' '}
-                  {view.investments.totalPct}% of your combined target.
+                  {investment_goals.length > 0
+                    ? `UGX ${fmt(view.investments.totalBalance)} saved across ${investment_goals.length} ${investment_goals.length === 1 ? 'goal' : 'goals'}, ${view.investments.totalPct}% of your combined target.`
+                    : 'No goals yet. Name what you are investing for, with an amount and a number of years.'}
                 </p>
               </div>
             </div>
-            <ProgressBar
-              value={view.investments.totalBalance}
-              max={Math.max(1, view.investments.totalTarget)}
-              color="var(--accent)"
-              height={14}
-              showPct
-            />
+            {investment_goals.length > 0 ? (
+              <ProgressBar value={view.investments.totalPct} max={100} color="var(--accent)" height={14} showPct />
+            ) : (
+              <Link to="/settings#income" className="inline-link">Add a goal</Link>
+            )}
           </Card>
 
           <div className="metric-grid" style={{ marginBottom: '1.5rem' }}>
@@ -623,58 +637,62 @@ export default function Goals() {
             </Card>
           )}
 
-          <Card style={{ marginBottom: '1.5rem' }}>
-            <SectionTitle>Your goals</SectionTitle>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
-              {view.investments.goals.map((goal, i) => (
-                <GoalCard
-                  key={goal.label}
-                  goal={goal}
-                  color={GOAL_COLORS[i % GOAL_COLORS.length]}
-                  contributedHint={
-                    i === 0 && view.investments.contributedThisMonth > 0
-                      ? `This month: UGX ${fmt(view.investments.contributedThisMonth)} toward investments (shared across goals).`
-                      : null
-                  }
-                />
-              ))}
-            </div>
-          </Card>
-
-          <Card style={{ marginBottom: '1.5rem' }}>
-            <SectionTitle>Monthly savings plan</SectionTitle>
-            <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 12px', lineHeight: 1.5 }}>
-              Suggested monthly amounts to reach each target from where you are today.
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
-              {view.investments.goals.map((goal, i) => (
-                <div
-                  key={goal.label}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    padding: '12px 0',
-                    borderTop: i > 0 ? '1px solid var(--border)' : 'none',
-                    gap: 12,
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>{goal.label}</div>
-                    <div style={{ fontSize: 12, color: 'var(--muted)' }}>
-                      UGX {fmt(goal.gap)} left · {goal.years} years
-                    </div>
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent)' }}>
-                      UGX {fmt(goal.monthlyNeeded)}
-                      <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted)' }}>/mo</span>
-                    </div>
-                  </div>
+          {view.investments.goals.length > 0 && (
+            <>
+              <Card style={{ marginBottom: '1.5rem' }}>
+                <SectionTitle>Your goals</SectionTitle>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 4 }}>
+                  {view.investments.goals.map((goal, i) => (
+                    <GoalCard
+                      key={goal.label}
+                      goal={goal}
+                      color={GOAL_COLORS[i % GOAL_COLORS.length]}
+                      contributedHint={
+                        i === 0 && view.investments.contributedThisMonth > 0
+                          ? `This month: UGX ${fmt(view.investments.contributedThisMonth)} toward investments (shared across goals).`
+                          : null
+                      }
+                    />
+                  ))}
                 </div>
-              ))}
-            </div>
-          </Card>
+              </Card>
+
+              <Card style={{ marginBottom: '1.5rem' }}>
+                <SectionTitle>Monthly savings plan</SectionTitle>
+                <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 12px', lineHeight: 1.5 }}>
+                  Suggested monthly amounts to reach each target from where you are today.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
+                  {view.investments.goals.map((goal, i) => (
+                    <div
+                      key={goal.label}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '12px 0',
+                        borderTop: i > 0 ? '1px solid var(--border)' : 'none',
+                        gap: 12,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 600 }}>{goal.label}</div>
+                        <div style={{ fontSize: 12, color: 'var(--muted)' }}>
+                          UGX {fmt(goal.gap)} left · {goal.years} years
+                        </div>
+                      </div>
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent)' }}>
+                          UGX {fmt(goal.monthlyNeeded)}
+                          <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--muted)' }}>/mo</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </>
+          )}
 
           <Card>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>

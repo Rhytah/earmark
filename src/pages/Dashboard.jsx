@@ -146,7 +146,7 @@ function useIsNarrow(query = '(max-width: 640px)') {
 }
 
 export default function Dashboard() {
-  const { settings } = useAppSettings()
+  const { settings, loading: settingsLoading } = useAppSettings()
   const isNarrow = useIsNarrow()
   const { user } = useAuth()
   const firstName = firstNameOf(user)
@@ -373,7 +373,7 @@ export default function Dashboard() {
             <span>
               Spent · {spending.length} item{spending.length === 1 ? '' : 's'}
             </span>
-            <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>{money(totalSpend)}</strong>
+            <strong style={{ color: monthlyIncome > 0 && totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>{money(totalSpend)}</strong>
           </Link>
           <Link to="/goals" className="dashboard-hero-stat">
             <span>{setAside < 0 ? 'From savings' : 'Saved'}</span>
@@ -479,7 +479,13 @@ export default function Dashboard() {
         ) : (
         <>
 
-        {!loading && expenses.length === 0 && (
+        {!loading && !settingsLoading && budget.length === 0 && (
+          <p className="dashboard-note">
+            You have no budget yet. <Link to="/budget" className="inline-link">Add your first line</Link> to plan what you spend.
+          </p>
+        )}
+
+        {!loading && expenses.length === 0 && budget.length > 0 && (
           <p className="dashboard-note">
             No expenses this month yet. Synced a sheet? Imported rows show in the month they&rsquo;re dated — use the month picker.
           </p>

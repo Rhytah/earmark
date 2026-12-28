@@ -16,6 +16,7 @@ import {
   monthlyEquivalent,
   saveRecurring,
 } from '../lib/recurring'
+import CategorySelect from '../components/CategorySelect'
 import BillsBudgetCard from '../components/BillsBudgetCard'
 import BillRow from '../components/BillRow'
 import BillRemindersPrompt from '../components/BillRemindersPrompt'
@@ -52,8 +53,7 @@ function BillForm({ initial, onClose, onSaved }) {
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const canMove = !editing || initial.user_id === user?.id
 
-  const options = form.kind === 'expense' ? categories : sources
-  const categoryOptions = options.includes(form.category) || !form.category ? options : [form.category, ...options]
+  const categoryOptions = sources.includes(form.category) || !form.category ? sources : [form.category, ...sources]
   const preview = [1, 2].map((i) => dueDate(form.anchor_date || today(), form.frequency, i))
 
   const submit = async () => {
@@ -123,11 +123,15 @@ function BillForm({ initial, onClose, onSaved }) {
           {field('Name', <input placeholder={form.kind === 'expense' ? 'Rent, Yaka, DStv, school fees…' : 'Salary, rent from tenant…'} value={form.name} onChange={(e) => set('name', e.target.value)} />)}
           {field(
             form.kind === 'expense' ? 'Category' : 'Source',
-            <select value={form.category} onChange={(e) => set('category', e.target.value)}>
-              {categoryOptions.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>,
+            form.kind === 'expense' ? (
+              <CategorySelect value={form.category} categories={categories} spaceId={form.shared_profile_id ?? null} onChange={(c) => set('category', c)} />
+            ) : (
+              <select value={form.category} onChange={(e) => set('category', e.target.value)}>
+                {categoryOptions.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            ),
           )}
           {field('Amount (UGX)', <input type="number" min={0} placeholder="0" value={form.amount} onChange={(e) => set('amount', e.target.value)} />)}
           {field(

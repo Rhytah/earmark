@@ -121,7 +121,8 @@ export function gymLegacyFromTrackers(trackers) {
     list[0] ||
     null
   return {
-    gym_category: gym?.budget_category || 'Gym',
+    // Blank without habits, or the old Gym habit would come back on the next load.
+    gym_category: gym ? gym.budget_category || 'Gym' : '',
     gym_session_cost: gym?.unit_cost ?? 0,
     gym_sessions_per_week: gym?.target_per_week ?? 3,
   }
