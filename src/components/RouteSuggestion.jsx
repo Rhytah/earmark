@@ -6,6 +6,7 @@ const ICON = { investment: TrendingUp, income: Wallet, bill: CalendarCheck, tran
 
 /** What the button does, per destination. `editing` = the entry is already saved. */
 function actionLabel(s, editing) {
+  if (s.emergency) return 'Set it aside'
   if (s.destination === 'investment') return editing ? 'Move to Investments' : 'Save to Investments'
   if (s.destination === 'income') return editing ? 'Move to income' : 'Log as income'
   if (s.destination === 'bill') return `Mark ${s.bill.name} paid`
@@ -14,6 +15,7 @@ function actionLabel(s, editing) {
 }
 
 function detail(s) {
+  if (s.emergency) return `${s.reason}. It comes off Left to spend and counts in this budget line without being an expense.`
   if (s.destination === 'investment') {
     return `${s.reason}. Saving it there counts it in your portfolio instead of your spending.`
   }
@@ -37,7 +39,9 @@ export default function RouteSuggestion({ suggestion, editing = false, busy = fa
       <Icon size={16} aria-hidden className="route-suggestion-icon" />
       <div className="route-suggestion-body">
         <strong>
-          {suggestion.destination === 'investment'
+          {suggestion.emergency
+            ? `Setting money aside in ${suggestion.asset}?`
+            : suggestion.destination === 'investment'
             ? `Is this an investment${suggestion.asset ? ` in ${suggestion.asset}` : ''}?`
             : suggestion.destination === 'income'
               ? 'Is this money you received?'

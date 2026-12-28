@@ -1,5 +1,6 @@
 import { budgetLineAmount } from './constants'
 import { identifyInvestmentProvider, investmentDelta, portfolioView } from './investmentsView'
+import { emergencyBalance as emergencyFundBalance, isEmergencyTx, setAsideMoves, splitMoney } from './setAside'
 
 function sumCategory(expenses, category) {
   return (expenses || [])
@@ -7,11 +8,7 @@ function sumCategory(expenses, category) {
     .reduce((sum, e) => sum + Number(e.amount || 0), 0)
 }
 
-function investmentDeposits(transactions) {
-  return (transactions || [])
-    .filter((t) => ['deposit', 'buy'].includes(t.tx_type))
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
-}
+const sumNet = (moves) => moves.reduce((sum, m) => sum + m.net, 0)
 
 function assetMatchesGoal(asset, goalLabel) {
   const a = String(asset || '').toLowerCase()
@@ -94,6 +91,12 @@ export function deriveInvestmentBalancesFromTransactions(allTransactions, invest
   }
 }
 
+/** Every contribution counts toward a goal's balance, also those logged as an expense. */
+const withAllContributions = (goal) => ({
+  ...goal,
+  savings_contributions: (goal.savings_contributions || []).map((c) => ({ ...c, expense_id: null })),
+})
+
 function monthLabelShort(monthKey) {
   if (!monthKey) return ''
   const [year, month] = String(monthKey).split('-').map(Number)
@@ -112,8 +115,9 @@ export function buildGoalsView({
   settings,
   snapshots = [],
   monthExpenses = [],
-  monthInvestments = [],
-  allInvestmentTransactions = [],
+  monthMoves = [],
+  allTransactions = [],
+  goals = [],
   focusMonth,
 }) {
   const {
@@ -125,7 +129,9 @@ export function buildGoalsView({
   } = settings
 
   const latest = snapshots.length ? snapshots[snapshots.length - 1] : null
-  const emergencyBalance = Number(latest?.emergency_balance || 0)
+  const emergencyBalance = emergencyFundBalance({ snapshot: latest, transactions: allTransactions, settings })
+  // The emergency fund has its own section, so it isn't an investment here.
+  const allInvestmentTransactions = allTransactions.filter((t) => !isEmergencyTx(t, settings))
   const emergencyTarget = Number(emergency_fund_target || 0)
   const emergencyGap = Math.max(0, emergencyTarget - emergencyBalance)
   const emergencyPct =
@@ -133,11 +139,20 @@ export function buildGoalsView({
 
   const emergencyBudget = budgetLineAmount(budget, emergency_category)
   const investmentsBudget = budgetLineAmount(budget, investments_category)
-  const emergencyContributed = sumCategory(monthExpenses, emergency_category)
+  // Every savings line, the two linked ones included even if they're filed elsewhere.
+  const savingsPlan = (budget || [])
+    .filter((b) => b.type === 'savings' || b.category === emergency_category || b.category === investments_category)
+    .reduce((sum, b) => sum + (Number(b.amount) || 0), 0)
+  const emergencyContributed = Math.max(
+    0,
+    sumCategory(monthExpenses, emergency_category) + sumNet(monthMoves.filter((m) => m.line === emergency_category)),
+  )
   const investmentsFromExpenses = sumCategory(monthExpenses, investments_category)
-  const investmentsFromStatements = investmentDeposits(monthInvestments)
+  const investmentsFromStatements = Math.max(0, sumNet(monthMoves.filter((m) => m.kind === 'investment')))
   const investmentsContributed = investmentsFromExpenses + investmentsFromStatements
-  const totalContributedThisMonth = emergencyContributed + investmentsContributed
+  const totalContributedThisMonth = splitMoney({ expenses: monthExpenses, moves: monthMoves, settings }).setAside
+  const goalsSaved = Math.max(0, sumNet(setAsideMoves({ goals: goals.map(withAllContributions), settings })))
+  const goalsTarget = goals.filter((g) => !g.archived).reduce((sum, g) => sum + (Number(g.target) || 0), 0)
 
   const monthsToEmergencyByBudget =
     emergencyGap > 0 && emergencyBudget > 0 ? Math.ceil(emergencyGap / emergencyBudget) : 0
@@ -195,12 +210,12 @@ export function buildGoalsView({
       ? Math.min(100, Math.round((totalInvestmentBalance / totalInvestmentTarget) * 100))
       : 0
 
-  const totalSaved = emergencyBalance + totalInvestmentBalance
-  const totalTarget = emergencyTarget + totalInvestmentTarget
+  const totalSaved = emergencyBalance + totalInvestmentBalance + goalsSaved
+  const totalTarget = emergencyTarget + totalInvestmentTarget + goalsTarget
   const totalPct = totalTarget > 0 ? Math.min(100, Math.round((totalSaved / totalTarget) * 100)) : 0
 
   // Same total as "Worth now" on the Investments page.
-  const portfolio = portfolioView(allInvestmentTransactions.length ? allInvestmentTransactions : monthInvestments)
+  const portfolio = portfolioView(allInvestmentTransactions)
 
   const recentInvestmentActivity = [...(allInvestmentTransactions || [])]
     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
@@ -258,12 +273,13 @@ export function buildGoalsView({
       usesLoggedBalances,
       recentActivity: recentInvestmentActivity,
     },
+    savingsGoals: { saved: goalsSaved, target: goalsTarget, count: goals.length },
     totals: {
       saved: totalSaved,
       target: totalTarget,
       pct: totalPct,
       contributedThisMonth: totalContributedThisMonth,
-      combinedMonthlyBudget: emergencyBudget + investmentsBudget,
+      combinedMonthlyBudget: savingsPlan,
     },
     chartData,
     chartGoalLabels: investment_goals.map((g) => g.label),

@@ -28,7 +28,7 @@ const sharedWords = (a, b) => [...a].filter((w) => b.has(w)).length
 const isCharge = (r) => r.direction === 'out' && r.amount <= MAX_CHARGE && CHARGE.test(r.description) && !NOT_CHARGE.test(r.description)
 
 /** Everything recorded, in one shape. Items from one scanned receipt count as one payment. */
-export function recordedEntries({ expenses = [], income = [], investments = [] }) {
+export function recordedEntries({ expenses = [], income = [], investments = [], contributions = [] }) {
   const out = []
   const receipts = new Map()
   for (const e of expenses) {
@@ -62,6 +62,12 @@ export function recordedEntries({ expenses = [], income = [], investments = [] }
     const paidIn = t.tx_type === 'deposit' || t.tx_type === 'buy'
     if (!paidIn && t.tx_type !== 'withdrawal' && t.tx_type !== 'sell') continue
     out.push({ id: `v-${t.id}`, type: 'investment', direction: paidIn ? 'out' : 'in', date: t.date, amount: Math.abs(Number(t.amount) || 0), label: t.asset, text: `${t.asset || ''} ${t.notes || ''} ${t.trans_no || ''}`, method: '' })
+  }
+  for (const c of contributions) {
+    // One that also logged an expense is already in the list as that expense.
+    if (c.expense_id) continue
+    const name = c.savings_goals?.name || 'Savings goal'
+    out.push({ id: `s-${c.id}`, type: 'saving', direction: c.amount > 0 ? 'out' : 'in', date: c.date, amount: Math.abs(Number(c.amount) || 0), label: name, text: `${name} ${c.note || ''}`, method: '' })
   }
   return out.filter((e) => e.date && e.amount > 0)
 }

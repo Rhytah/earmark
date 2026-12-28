@@ -1,4 +1,5 @@
 import { incomeSummary, sumLoggedIncome } from './income'
+import { isSavingsCategory, movesInMonth, splitMoney, withSetAside } from './setAside'
 
 const ENVELOPE = { needs: 0.5, wants: 0.3, savings: 0.2 }
 
@@ -22,7 +23,7 @@ export function buildEarningsAllocationReport({
   settings,
   expenses = [],
   incomeEntries = [],
-  investmentTransactions = [],
+  moves = [],
   focusMonth,
 }) {
   const budget = settings?.budget || []
@@ -30,26 +31,26 @@ export function buildEarningsAllocationReport({
 
   const monthExpenses = filterByMonth(expenses, focusMonth)
   const monthIncomeRows = filterByMonth(incomeEntries, focusMonth)
-  const monthInvestments = filterByMonth(investmentTransactions, focusMonth)
+  const monthMoves = movesInMonth(moves, focusMonth)
 
   const loggedIncome = sumLoggedIncome(monthIncomeRows)
   const expected = incomeSummary(settings)
   const income = loggedIncome > 0 ? loggedIncome : expected.total
   const incomeSource = loggedIncome > 0 ? 'logged' : expected.total > 0 ? 'expected' : 'none'
 
-  const byCategory = {}
+  const logged = {}
   for (const e of monthExpenses) {
-    byCategory[e.category] = (byCategory[e.category] || 0) + Number(e.amount || 0)
+    logged[e.category] = (logged[e.category] || 0) + Number(e.amount || 0)
   }
+  // Savings lines show what was set aside in them, whether or not it was logged as an expense.
+  const byCategory = withSetAside(logged, monthMoves)
 
+  const lines = new Set(monthMoves.map((m) => m.line))
+  const isSavings = (cat) => isSavingsCategory(cat, settings) || (lines.has(cat) && !budgetNames.has(cat))
   let unmappedSpend = 0
   for (const [cat, amount] of Object.entries(byCategory)) {
-    if (!budgetNames.has(cat)) unmappedSpend += amount
+    if (!budgetNames.has(cat) && !isSavings(cat)) unmappedSpend += amount
   }
-
-  const investmentOutflow = monthInvestments
-    .filter((t) => ['buy', 'deposit'].includes(t.tx_type))
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
 
   const spendingByType = budget.reduce(
     (acc, line) => {
@@ -59,11 +60,10 @@ export function buildEarningsAllocationReport({
     },
     { needs: 0, wants: 0, savings: 0 },
   )
-  spendingByType.savings += investmentOutflow
+  const { spent: totalSpent, setAside, used: totalAllocated } = splitMoney({ expenses: monthExpenses, moves: monthMoves, settings })
+  // Everything set aside, wherever it went; taking out more than went in counts as none.
+  spendingByType.savings = Math.max(0, setAside)
   spendingByType.wants += unmappedSpend
-
-  const totalSpent = Object.values(byCategory).reduce((s, v) => s + v, 0)
-  const totalAllocated = totalSpent + investmentOutflow
   const remaining = income - totalAllocated
   const allocationPct = income > 0 ? Math.round((totalAllocated / income) * 100) : 0
 
@@ -128,8 +128,8 @@ export function buildEarningsAllocationReport({
     .filter(([cat]) => !budgetNames.has(cat))
     .map(([category, actual]) => ({
       category,
-      type: 'variable',
-      bucket: 'wants',
+      type: isSavings(category) ? 'savings' : 'variable',
+      bucket: isSavings(category) ? 'savings' : 'wants',
       color: 'var(--muted)',
       budgetAmount: 0,
       actual,
@@ -161,7 +161,7 @@ export function buildEarningsAllocationReport({
     categoryRows,
     unmappedRows,
     unmappedSpend,
-    investmentOutflow,
+    setAside,
     monthExpenses,
   })
 
@@ -173,6 +173,7 @@ export function buildEarningsAllocationReport({
     expectedIncome: expected.total,
     incomeBySource: Object.entries(incomeBySource).map(([source, amount]) => ({ source, amount })),
     totalSpent,
+    setAside,
     totalAllocated,
     remaining,
     allocationPct,
@@ -270,11 +271,11 @@ function buildInsights(ctx) {
 
   if (ctx.remaining >= 0) {
     lines.push(
-      `UGX ${fmtNum(ctx.remaining)} unallocated (${100 - ctx.allocationPct}% of income) after spending and investments.`,
+      `UGX ${fmtNum(ctx.remaining)} unallocated (${100 - ctx.allocationPct}% of income) after spending and money set aside.`,
     )
   } else {
     lines.push(
-      `Over-allocated by UGX ${fmtNum(Math.abs(ctx.remaining))} — spending and investments exceed income this month.`,
+      `Over-allocated by UGX ${fmtNum(Math.abs(ctx.remaining))} — spending and money set aside exceed income this month.`,
     )
   }
 
@@ -297,7 +298,7 @@ function buildInsights(ctx) {
     )
   }
 
-  const top = [...ctx.categoryRows, ...ctx.unmappedRows].sort((a, b) => b.actual - a.actual)[0]
+  const top = [...ctx.categoryRows, ...ctx.unmappedRows].filter((r) => r.bucket !== 'savings').sort((a, b) => b.actual - a.actual)[0]
   if (top && top.actual > 0) {
     lines.push(`${top.category} is your biggest outflow at ${top.pctOfIncome}% of income (UGX ${fmtNum(top.actual)}).`)
   }
@@ -308,8 +309,8 @@ function buildInsights(ctx) {
     )
   }
 
-  if (ctx.investmentOutflow > 0) {
-    lines.push(`UGX ${fmtNum(ctx.investmentOutflow)} moved into investments this month.`)
+  if (ctx.setAside > 0) {
+    lines.push(`UGX ${fmtNum(ctx.setAside)} set aside this month.`)
   }
 
   const underWithRoom = ctx.categoryRows.filter((r) => r.status === 'under' && r.variance > 50000)

@@ -1,14 +1,11 @@
 import { buildEarningsAllocationReport, ENVELOPE, bucketForType } from './earningsAllocation'
 import { incomeSummary, sumLoggedIncome } from './income'
+import { isSavingsCategory, movesInMonth, setAsideMoves, splitMoney, withSetAside } from './setAside'
 
 function addMonths(monthKey, plus) {
   const [year, month] = monthKey.split('-').map(Number)
   const date = new Date(year, month - 1 + plus, 1)
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
-}
-
-function filterByMonth(items, monthKey) {
-  return (items || []).filter((row) => String(row.date).slice(0, 7) === monthKey)
 }
 
 function monthLabelShort(monthKey) {
@@ -26,19 +23,22 @@ export function buildReportsData({
   incomeEntries = [],
   investmentTransactions = [],
   snapshots = [],
+  goals = [],
   focusMonth,
-  investments_category,
-  emergency_category,
+  start = null,
+  end = null,
   projectMonths = 3,
 }) {
   const budget = settings?.budget || []
   const expected = incomeSummary(settings)
 
+  const moves = setAsideMoves({ transactions: investmentTransactions, goals, settings, start, end })
+
   const allocation = buildEarningsAllocationReport({
     settings,
     expenses,
     incomeEntries,
-    investmentTransactions,
+    moves,
     focusMonth,
   })
 
@@ -48,9 +48,14 @@ export function buildReportsData({
 
   for (const e of expenses) {
     const mk = String(e.date).slice(0, 7)
-    monthTotalsMap[mk] = (monthTotalsMap[mk] || 0) + Number(e.amount || 0)
+    // Money set aside isn't spending, so it stays out of the monthly totals.
+    if (!isSavingsCategory(e.category, settings)) monthTotalsMap[mk] = (monthTotalsMap[mk] || 0) + Number(e.amount || 0)
     if (!monthCategoryTotalsMap[mk]) monthCategoryTotalsMap[mk] = {}
     monthCategoryTotalsMap[mk][e.category] = (monthCategoryTotalsMap[mk][e.category] || 0) + Number(e.amount || 0)
+  }
+
+  for (const mk of new Set([...Object.keys(monthCategoryTotalsMap), ...moves.map((m) => m.date.slice(0, 7))])) {
+    monthCategoryTotalsMap[mk] = withSetAside(monthCategoryTotalsMap[mk] || {}, movesInMonth(moves, mk))
   }
 
   for (const row of incomeEntries) {
@@ -73,15 +78,10 @@ export function buildReportsData({
     .map((row) => ({ category: row.category, total: row.actual, color: row.color }))
     .sort((a, b) => b.total - a.total)
 
-  const topCategory = focusByCategory[0] || null
-
-  const monthInvestments = filterByMonth(investmentTransactions, focusMonth)
-  const investmentOutflow = monthInvestments
-    .filter((t) => ['buy', 'deposit'].includes(t.tx_type))
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
-  const investmentInflow = monthInvestments
-    .filter((t) => ['sell', 'dividend'].includes(t.tx_type))
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
+  const topCategory =
+    [...allocation.categoryRows, ...allocation.unmappedRows]
+      .filter((row) => row.actual > 0 && row.bucket !== 'savings')
+      .sort((a, b) => b.actual - a.actual)[0] || null
 
   const focusMonthByCategory = monthCategoryTotalsMap[focusMonth] || {}
   const recentMonths = [focusMonth, addMonths(focusMonth, -1), addMonths(focusMonth, -2)]
@@ -176,7 +176,8 @@ export function buildReportsData({
       (previousSnapshot.investment3_balance || 0)
     : 0
 
-  const rangeSpent = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0)
+  const range = splitMoney({ expenses, moves, settings })
+  const focusMoves = movesInMonth(moves, focusMonth)
   const rangeLoggedIncome = sumLoggedIncome(incomeEntries)
   const rangeMonths = new Set([
     ...Object.keys(monthTotalsMap),
@@ -184,9 +185,6 @@ export function buildReportsData({
   ]).size
   const rangeExpectedIncome = expected.total * Math.max(1, rangeMonths)
   const rangeIncome = rangeLoggedIncome > 0 ? rangeLoggedIncome : rangeExpectedIncome
-
-  const investedThroughExpenses = focusMonthByCategory[investments_category] || 0
-  const emergencyFunded = focusMonthByCategory[emergency_category] || 0
 
   return {
     focusMonth,
@@ -211,12 +209,11 @@ export function buildReportsData({
     projectionData,
     investmentBalance,
     investmentGrowth: investmentBalance - previousInvestmentBalance,
-    investmentOutflow,
-    investmentInflow,
-    investmentNetFlow: investmentInflow - investmentOutflow,
-    investedThroughExpenses,
-    emergencyFunded,
-    rangeSpent,
+    focusSetAside: allocation.setAside,
+    asideByLine: [...allocation.categoryRows, ...allocation.unmappedRows].filter((r) => r.bucket === 'savings' && r.actual > 0),
+    takenOut: focusMoves.reduce((s, m) => s + Math.max(0, -m.net), 0),
+    rangeSpent: range.spent,
+    rangeSetAside: range.setAside,
     rangeIncome,
     rangeMonths: rangeMonths || 1,
     monthsWithSpend: monthsWithSpend.length,

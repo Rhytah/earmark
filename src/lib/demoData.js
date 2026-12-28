@@ -3,6 +3,8 @@
  * ordinary Kampala budget, built relative to `today` so it always looks current.
  * Pure — src/lib/demo.js saves it.
  */
+import { EMERGENCY_SOURCE } from './setAside'
+
 const pad = (n) => String(n).padStart(2, '0')
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
@@ -28,7 +30,6 @@ const MONTH = [
   [21, 'Subscriptions', 'Netflix', 40000, 'Card'],
   [22, 'Gym', 'Gym session', 25000, 'Cash'],
   [23, 'Groceries', 'Market run', 64000, 'Cash'],
-  [25, 'Emergency fund', 'Saved to emergency fund', 200000, 'Bank transfer'],
   [26, 'Transport', 'Boda to work', 8000, 'Mobile money'],
   [28, 'Groceries', 'Supermarket', 98000, 'Card'],
 ]
@@ -50,13 +51,14 @@ export function buildDemoData(today = new Date()) {
       const d = at(day)
       if (!happened(d)) continue
       // Fixed costs stay fixed; everyday spending moves with the month.
-      const fixed = ['Rent', 'DSTV Compact', 'Netflix', 'Saved to emergency fund', 'Gym session'].includes(description)
+      const fixed = ['Rent', 'DSTV Compact', 'Netflix', 'Gym session'].includes(description)
       const value = fixed ? amount : Math.round((amount * factor) / 500) * 500
       expenses.push({ date: iso(d), category, description, amount: value, payment_method, source: 'manual' })
     }
     if (happened(at(15))) income.push({ date: iso(at(15)), source: 'Other', description: 'Weekend photography gig', amount: 350000, payment_method: 'Mobile money' })
     if (happened(at(28))) income.push({ date: iso(at(28)), source: 'Salary', description: 'Salary', amount: 3000000, payment_method: 'Bank transfer' })
     if (happened(at(10))) investments.push({ date: iso(at(10)), asset: 'Sanlam Unit Trust', tx_type: 'deposit', amount: 300000, notes: 'Monthly top-up', ref: `demo-sanlam-${iso(first)}` })
+    if (happened(at(25))) investments.push({ date: iso(at(25)), asset: 'Emergency fund', tx_type: 'deposit', amount: 200000, notes: 'Monthly saving', source: EMERGENCY_SOURCE, ref: `demo-emergency-${iso(first)}` })
   }
   const lastMonth = new Date(today.getFullYear(), today.getMonth() - 1, 20)
   investments.push({ date: iso(lastMonth), asset: 'Sanlam Unit Trust', tx_type: 'dividend', amount: 18500, notes: 'Interest', ref: `demo-sanlam-int-${iso(lastMonth)}` })

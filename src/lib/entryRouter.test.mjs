@@ -30,6 +30,11 @@ test('money from a provider is a withdrawal, or a dividend when it says so', () 
   assert.equal(suggestInvestment({ text: 'Sanlam interest paid', direction: 'in' }).tx_type, 'dividend')
 })
 
+test('routeExpense: emergency fund money is set aside, not spent', () => {
+  const r = routeExpense({ text: 'December', category: 'Safety net', amount: 1, date: '2026-12-01' }, { emergencyCategory: 'Safety net' })
+  assert.deepEqual([r.destination, r.asset, r.tx_type], ['investment', 'Safety net', 'deposit'])
+})
+
 test('routeExpense: bills, income and own transfers', () => {
   const bills = [{ id: 'b1', name: 'Rent', kind: 'expense', active: true, next_due: '2026-12-28', amount: 800000 }]
   assert.equal(routeExpense({ text: 'December rent', amount: 800000, date: '2026-12-27' }, { bills }).bill.id, 'b1')

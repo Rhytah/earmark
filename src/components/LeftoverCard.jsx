@@ -11,6 +11,7 @@ import { useExpenses, useIncome, useInvestments } from '../lib/hooks'
 import { isCarryOver, monthIncomeView } from '../lib/income'
 import { checkSplit, leftoverRecords, monthLeftover, shouldOfferLeftover } from '../lib/leftover'
 import { addContribution } from '../lib/savingsGoals'
+import { movesInMonth, setAsideMoves } from '../lib/setAside'
 import { hasFlag, setFlag } from '../lib/userFlags'
 import { Btn, Card } from './UI'
 
@@ -29,8 +30,9 @@ const doneKey = (userId, spaceId, month) => `leftover-done:${userId}:${spaceId |
  * @param {string}  intoMonth  the current month (where a carry-over lands)
  * @param {boolean} viewing    true when that past month is open on the Dashboard: offer it any time
  * @param {Array}   goals      open savings goals in this space, each with `progress`
+ * @param {Array}   allGoals   every goal in this space, for what was already set aside
  */
-export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, goals = [] }) {
+export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, goals = [], allGoals = [] }) {
   const { settings } = useAppSettings()
   const { user } = useAuth()
   const { activeSpaceId } = useSpace()
@@ -44,11 +46,14 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
   const { transactions, loading: invLoading } = useInvestments(prev)
   // A carry-over made on another device shows up as income in the current month.
   const { entries: currentIncome } = useIncome(intoMonth)
-  const investments = useMemo(() => (activeSpaceId ? [] : transactions), [activeSpaceId, transactions])
+  const moves = useMemo(
+    () => movesInMonth(setAsideMoves({ transactions: activeSpaceId ? [] : transactions, goals: allGoals, settings }), prev),
+    [activeSpaceId, transactions, allGoals, settings, prev],
+  )
 
   const leftover = useMemo(
-    () => monthLeftover({ incomeBasis: monthIncomeView(settings, entries).basis, expenses, investments }),
-    [settings, entries, expenses, investments],
+    () => monthLeftover({ incomeBasis: monthIncomeView(settings, entries).basis, expenses, moves }),
+    [settings, entries, expenses, moves],
   )
 
   const key = user?.id ? doneKey(user.id, activeSpaceId, prev) : null
@@ -107,7 +112,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
     if (!split.ok) return setError(split.error)
     setBusy(true)
     setError('')
-    const recs = leftoverRecords({ fromMonth, intoMonth, amounts, goals, spaceId: activeSpaceId, investmentName: investName.trim() || 'Savings' })
+    const recs = leftoverRecords({ fromMonth, intoMonth, amounts, goals: goals.map((g) => g.goal), spaceId: activeSpaceId, investmentName: investName.trim() || 'Savings', emergencyName: settings.emergency_category })
     const done = []
     try {
       for (const c of recs.contributions) {
@@ -119,6 +124,11 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
         if (e) throw new Error(e.message)
         done.push('invest')
       }
+      if (recs.emergency) {
+        const { error: e } = await saveInvestmentRows([investmentRow(recs.emergency)])
+        if (e) throw new Error(e.message)
+        done.push('emergency')
+      }
       if (recs.carry) {
         const { error: e } = await saveIncomeEntry(recs.carry)
         if (e) throw new Error(e.message)
@@ -127,6 +137,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
       celebrate()
       const where = [
         ...recs.contributions.map((c) => c.goal.name),
+        recs.emergency && recs.emergency.asset,
         recs.investment && (recs.investment.asset || 'Investments'),
         recs.carry && `${thisName}'s spending`,
       ].filter(Boolean)
@@ -219,6 +230,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
             `UGX ${fmt(progress.remaining)} to go`,
           )
         })}
+        {!activeSpaceId && row('emergency', '🛟', settings.emergency_category, 'Set aside for a rainy day')}
         {!activeSpaceId && (
           <div className="leftover-row-wrap">
             {row('invest', '📈', 'Investments', 'Logged as money put in')}

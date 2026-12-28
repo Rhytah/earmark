@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   Upload,
   Trash2,
@@ -36,10 +37,17 @@ import { parseSmsMessage } from '../lib/smsTransactions'
 import { routeSmsTx } from '../lib/entryRouter'
 import { safeRef } from '../lib/smsImport'
 import MisfiledExpenses from '../components/MisfiledExpenses'
+import SetAsideSheet from '../components/SetAsideSheet'
+import { useAppSettings } from '../context/useAppSettings'
+import { isEmergencyTx } from '../lib/setAside'
+import { policyName } from '../lib/insuranceNames'
 import { Badge, Btn, Card, EmptyState, MetricCard, MonthPicker, SectionTitle, Spinner } from '../components/UI'
 import { confirmAction } from '../lib/confirm'
 
 const KIND_ORDER = ['deposit', 'buy', 'dividend', 'withdrawal', 'sell', 'fee']
+
+/** Plain money in or out goes through Set aside; this form keeps what only an investment has. */
+const SET_ASIDE_KINDS = ['deposit', 'withdrawal']
 
 function UploadModal({ onClose, onImport }) {
   const [text, setText] = useState('')
@@ -218,7 +226,7 @@ function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
   const [form, setForm] = useState({
     date: today,
     asset: initialName,
-    tx_type: 'deposit',
+    tx_type: 'dividend',
     amount: '',
     notes: '',
   })
@@ -228,7 +236,10 @@ function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
   const [fromMessage, setFromMessage] = useState(null)
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
-  const kinds = KIND_ORDER.map((id) => TX_TYPES.find((t) => t.id === id)).filter(Boolean)
+  // A pasted message can still be a deposit or withdrawal.
+  const kinds = KIND_ORDER.filter((id) => fromMessage?.ok || !SET_ASIDE_KINDS.includes(id))
+    .map((id) => TX_TYPES.find((t) => t.id === id))
+    .filter(Boolean)
 
   // Paste an SMS or email line: fill the form from it, and say so when it isn't an investment.
   const readMessage = (text) => {
@@ -298,7 +309,7 @@ function AddTransactionModal({ onClose, onAdd, names = [], initialName = '' }) {
     <div className="modal-backdrop" role="presentation">
       <Card className="modal-card" style={{ maxWidth: 460 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-          <span style={{ fontWeight: 700, fontSize: 16 }}>Add investment activity</span>
+          <span style={{ fontWeight: 700, fontSize: 16 }}>Add earnings, fees or trades</span>
           <button type="button" onClick={onClose} aria-label="Close" style={{ background: 'none', color: 'var(--muted)', padding: 4 }}>
             <X size={18} />
           </button>
@@ -621,7 +632,7 @@ function GettingStarted({ onAdd, onImport }) {
           <Upload size={15} /> Import a statement
         </Btn>
         <Btn variant="ghost" onClick={onAdd} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Plus size={15} /> Add by hand
+          <Plus size={15} /> Set money aside
         </Btn>
       </div>
       <p className="inv-start-hint">A statement from Sanlam, Prudential or your broker (PDF or CSV) fills in deposits, interest and your balance for you.</p>
@@ -645,7 +656,12 @@ export default function Investments() {
   const [deleting, setDeleting] = useState(null)
 
   // One all-time fetch: the portfolio needs every row, the activity tab slices a month.
-  const { transactions, loading, addTransactionsBulk, deleteTransaction } = useInvestmentsRange(null, null)
+  const { transactions: allTransactions, loading, addTransactionsBulk, deleteTransaction } = useInvestmentsRange(null, null)
+  const { settings } = useAppSettings()
+  const [sheet, setSheet] = useState(null) // null | { to?, out? }
+  // The emergency fund lives on Goals; it isn't an investment that should grow.
+  const transactions = useMemo(() => allTransactions.filter((t) => !isEmergencyTx(t, settings)), [allTransactions, settings])
+  const hasEmergency = allTransactions.length > transactions.length
   const { policies: insurancePolicies, loading: insuranceLoading, refetch: refetchInsurance } = useInsurancePolicies()
 
   const portfolio = useMemo(() => portfolioView(transactions), [transactions])
@@ -702,6 +718,9 @@ export default function Investments() {
     return new Date(y, m - 1, 1).toLocaleDateString('en-UG', { month: 'long' })
   }, [month])
 
+  // A holding groups assets by provider; use the full name last used for it.
+  const assetFor = (name) => transactions.find((t) => identifyInvestmentProvider(t.asset) === name)?.asset ?? name
+
   const openHolding = (name) => {
     setSelected(name)
     setSection('activity')
@@ -720,14 +739,22 @@ export default function Investments() {
           <p className="page-subtitle">What you own, and how it is growing.</p>
         </div>
         <div className="page-header-actions">
+          <Btn onClick={() => setSheet({ to: names.length ? `asset:${names[0]}` : 'new' })}>Set aside</Btn>
           <Btn variant="ghost" onClick={() => setShowUpload(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Upload size={15} /> Import statement
           </Btn>
-          <Btn onClick={() => setAddFor('')} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
-            <Plus size={15} /> Add
+          <Btn variant="ghost" onClick={() => setAddFor('')} style={{ display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}>
+            <Plus size={15} /> Earnings or fees
           </Btn>
         </div>
       </header>
+
+      {sheet && <SetAsideSheet to={sheet.to} out={sheet.out} onClose={() => setSheet(null)} />}
+      {hasEmergency && (
+        <p className="aside-sub" style={{ marginBottom: '1rem' }}>
+          Your emergency fund is on <Link to="/goals" className="inline-link">Goals</Link>, so it isn&rsquo;t counted here.
+        </p>
+      )}
 
       {showUpload && <UploadModal onClose={() => setShowUpload(false)} onImport={addTransactionsBulk} />}
       {addFor != null && (
@@ -796,6 +823,9 @@ export default function Investments() {
                         <div style={{ fontSize: 12, color: 'var(--muted)' }}>
                           {bonuses > 0 ? `incl. UGX ${fmt(bonuses)} bonuses` : 'sum assured'}
                         </div>
+                        <Btn size="sm" variant="ghost" style={{ marginTop: 6 }} onClick={() => setSheet({ to: `asset:${policyName(p)}` })}>
+                          Set aside premium
+                        </Btn>
                       </div>
                     </div>
                   )
@@ -809,7 +839,7 @@ export default function Investments() {
       ) : !hasAny ? (
         <>
           <MisfiledExpenses investmentTxs={transactions} />
-          <GettingStarted onAdd={() => setAddFor('')} onImport={() => setShowUpload(true)} />
+          <GettingStarted onAdd={() => setSheet({ to: 'new' })} onImport={() => setShowUpload(true)} />
         </>
       ) : section === 'portfolio' ? (
         <>
@@ -867,9 +897,17 @@ export default function Investments() {
                     )}
                   </div>
                 </button>
-                <button type="button" className="inv-holding-add" onClick={() => setAddFor(h.name)}>
-                  <Plus size={13} /> Add activity
-                </button>
+                <div className="inv-holding-actions">
+                  <button type="button" className="inv-holding-add" onClick={() => setSheet({ to: `asset:${assetFor(h.name)}` })}>
+                    Set aside
+                  </button>
+                  <button type="button" className="inv-holding-add" onClick={() => setSheet({ to: `asset:${assetFor(h.name)}`, out: true })}>
+                    Take out
+                  </button>
+                  <button type="button" className="inv-holding-add" onClick={() => setAddFor(assetFor(h.name))}>
+                    Earnings
+                  </button>
+                </div>
               </Card>
             ))}
           </div>
@@ -922,8 +960,8 @@ export default function Investments() {
               icon="📋"
               message={`Nothing ${selected === 'all' ? '' : `for ${selected} `}in ${monthLabel}.`}
               action={
-                <Btn size="sm" onClick={() => setAddFor(selected === 'all' ? '' : selected)}>
-                  Add activity
+                <Btn size="sm" onClick={() => setSheet({ to: selected === 'all' ? 'new' : `asset:${assetFor(selected)}` })}>
+                  Set money aside
                 </Btn>
               }
             />

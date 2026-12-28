@@ -11,7 +11,8 @@ import { hasFlag, setFlag } from '../lib/userFlags'
 import { categoryEmoji, DEFAULT_EMOJI } from '../lib/categoryEmoji'
 import { pickDashboardWin } from '../lib/dashboardWins'
 import { pickTopGoal, spendingAllowance } from '../lib/dashboardPace'
-import { listSavingsGoals } from '../lib/savingsGoals'
+import { isSavingsCategory, setAsideMoves, splitMoney, movesInMonth, netByLine, withSetAside } from '../lib/setAside'
+import { useSavingsGoals } from '../lib/useSavingsGoals'
 import { GOAL_STATUS, goalProgress } from '../lib/savingsProgress'
 import { useExpenses, useIncome, useInvestments, useTrackerLogsBatch, useExpensesHistory } from '../lib/hooks'
 import { budgetLineAmount, fmt, getCurrentMonth } from '../lib/constants'
@@ -226,12 +227,18 @@ export default function Dashboard() {
     [trackers, logsByTracker, month, budget, expenses],
   )
 
-  const { totalSpend, remaining, byCategory, chartData, otherSpend, offBudget } = useMemo(() => {
-    const totalSpend = expenses.reduce((s, e) => s + (e.amount || 0), 0)
-    const investedOutflow = transactions
-      .filter((t) => ['buy', 'deposit'].includes(t.tx_type))
-      .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
-    const remaining = monthlyIncome - totalSpend - investedOutflow
+  const { goals } = useSavingsGoals()
+  const moves = useMemo(
+    () => movesInMonth(setAsideMoves({ transactions, goals, settings }), month),
+    [transactions, goals, settings, month],
+  )
+  const { spending, spent: totalSpend, setAside, used } = useMemo(
+    () => splitMoney({ expenses, moves, settings }),
+    [expenses, moves, settings],
+  )
+  const remaining = monthlyIncome - used
+
+  const { byCategory, chartData, otherSpend, offBudget } = useMemo(() => {
 
     const spendMap = {}
     expenses.forEach((e) => {
@@ -240,30 +247,29 @@ export default function Dashboard() {
 
     const budgetNames = new Set(budget.map((b) => b.category))
     const otherSpend = Object.entries(spendMap)
-      .filter(([cat]) => !budgetNames.has(cat))
+      .filter(([cat]) => !budgetNames.has(cat) && !isSavingsCategory(cat, settings))
       .reduce((sum, [, amt]) => sum + amt, 0)
 
     // Where the off-budget spend came from, so the hint matches this user's setup.
     const offBudget = { sheet: 0, other: 0, categories: [] }
     const offBudgetCats = new Set()
     expenses.forEach((e) => {
-      if (budgetNames.has(e.category)) return
+      if (budgetNames.has(e.category) || isSavingsCategory(e.category, settings)) return
       if (e.source === 'google_sheet') offBudget.sheet += e.amount || 0
       else offBudget.other += e.amount || 0
       if (e.category) offBudgetCats.add(e.category)
     })
     offBudget.categories = [...offBudgetCats].sort((a, b) => a.localeCompare(b))
 
-    // The investments budget line also counts money put in on the Investments page,
-    // so it agrees with "Invested" in the summary above.
-    const investmentsCategory = settings.investments_category
+    // Savings lines also count money set aside, so they agree with "Set aside" above.
+    const actuals = withSetAside(spendMap, moves)
+    const asideByLine = netByLine(moves)
     const byCategory = budget.map((b) => {
-      const fromInvestments = b.category === investmentsCategory ? investedOutflow : 0
-      const actual = (spendMap[b.category] || 0) + fromInvestments
+      const actual = actuals[b.category] || 0
       return {
         ...b,
         actual,
-        fromInvestments,
+        setAside: Math.max(0, asideByLine[b.category] || 0),
         variance: b.amount - actual,
         pct: b.amount > 0 ? Math.round((actual / b.amount) * 100) : 0,
       }
@@ -288,8 +294,8 @@ export default function Dashboard() {
       color: b.color,
     }))
 
-    return { totalSpend, remaining, byCategory, chartData, otherSpend, offBudget }
-  }, [expenses, monthlyIncome, budget, transactions, settings.investments_category])
+    return { byCategory, chartData, otherSpend, offBudget }
+  }, [expenses, budget, moves, settings])
 
   const [budgetView, setBudgetView] = useState('list')
   const [spendTab, setSpendTab] = useState('budget')
@@ -302,10 +308,8 @@ export default function Dashboard() {
   const CATEGORY_PREVIEW = 5
   const visibleCategories = showAllCategories ? sortedCategories : sortedCategories.slice(0, CATEGORY_PREVIEW)
   const hiddenCount = sortedCategories.length - CATEGORY_PREVIEW
-  const investedThisMonth = transactions
-    .filter((t) => t.tx_type === 'buy' || t.tx_type === 'deposit')
-    .reduce((sum, t) => sum + Math.abs(Number(t.amount || 0)), 0)
-  const incomeUsed = totalSpend + investedThisMonth
+  // Taking out more savings than went in leaves nothing used, not less than nothing.
+  const incomeUsed = Math.max(0, used)
   const usedPct = monthlyIncome > 0 ? (incomeUsed / monthlyIncome) * 100 : 0
   const animatedRemaining = useCountUp(remaining)
   // Stat tiles are narrow on phones; use 3.45M-style amounts there.
@@ -313,24 +317,10 @@ export default function Dashboard() {
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
   const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleString(undefined, { month: 'long' })
   const allowance = useMemo(
-    () => (loading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses })),
-    [loading, month, monthlyIncome, remaining, expenses],
+    () => (loading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses: spending })),
+    [loading, month, monthlyIncome, remaining, spending],
   )
 
-  const [goals, setGoals] = useState([])
-  useEffect(() => {
-    let cancelled = false
-    const load = () =>
-      listSavingsGoals(activeSpaceId)
-        .then((rows) => !cancelled && setGoals(rows))
-        .catch(() => !cancelled && setGoals([]))
-    load()
-    window.addEventListener('earmark:goals-changed', load)
-    return () => {
-      cancelled = true
-      window.removeEventListener('earmark:goals-changed', load)
-    }
-  }, [activeSpaceId])
   const topGoal = useMemo(() => pickTopGoal(goals, (g) => goalProgress(g, g.savings_contributions)), [goals])
   // Open goals, closest to done first — the places a leftover can go.
   const openGoals = useMemo(
@@ -418,16 +408,14 @@ export default function Dashboard() {
           </Link>
           <Link to="/expenses" className="dashboard-hero-stat">
             <span>
-              Spent · {expenses.length} item{expenses.length === 1 ? '' : 's'}
+              Spent · {spending.length} item{spending.length === 1 ? '' : 's'}
             </span>
             <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>{money(totalSpend)}</strong>
           </Link>
-          {!activeSpaceId && (
-            <Link to="/investments" className="dashboard-hero-stat">
-              <span>Invested</span>
-              <strong>{money(investedThisMonth)}</strong>
-            </Link>
-          )}
+          <Link to="/goals" className="dashboard-hero-stat">
+            <span>{setAside < 0 ? 'From savings' : 'Set aside'}</span>
+            <strong>{money(Math.abs(setAside))}</strong>
+          </Link>
         </div>
       </Card>
 
@@ -456,10 +444,10 @@ export default function Dashboard() {
           to do, and the whole group (with its heading) disappears when empty. */}
       <section className="dashboard-group dashboard-attention" aria-label="Needs your attention">
         {month === getCurrentMonth() ? (
-          <LeftoverCard fromMonth={previousMonth(month)} intoMonth={month} goals={openGoals} />
+          <LeftoverCard fromMonth={previousMonth(month)} intoMonth={month} goals={openGoals} allGoals={goals} />
         ) : (
           month < getCurrentMonth() && (
-            <LeftoverCard key={month} fromMonth={month} intoMonth={getCurrentMonth()} viewing goals={openGoals} />
+            <LeftoverCard key={month} fromMonth={month} intoMonth={getCurrentMonth()} viewing goals={openGoals} allGoals={goals} />
           )
         )}
         <TrackReminderBanner />
@@ -577,8 +565,8 @@ export default function Dashboard() {
                     <strong style={{ color: over ? 'var(--red)' : 'var(--text)' }}>{money(cat.actual)}</strong>
                     {!unbudgeted && <small>of {money(cat.amount)}</small>}
                   </span>
-                  {cat.fromInvestments > 0 && (
-                    <span className="breakdown-row-note">Includes UGX {fmt(cat.fromInvestments)} added on the Investments page</span>
+                  {cat.setAside > 0 && cat.setAside < cat.actual && (
+                    <span className="breakdown-row-note">UGX {fmt(cat.setAside)} set aside, the rest logged as expenses</span>
                   )}
                 </Link>
               )

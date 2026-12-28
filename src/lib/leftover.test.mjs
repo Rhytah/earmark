@@ -4,11 +4,11 @@ import { checkSplit, leftoverRecords, monthLeftover, shouldOfferLeftover } from 
 import { monthIncomeView, sumLoggedIncome } from './income.js'
 import { buildMonthReview } from './monthReview.js'
 
-test('leftover matches the dashboard sum: income − spent − put into investments', () => {
+test('leftover matches the dashboard sum: income − spent − set aside', () => {
   const left = monthLeftover({
     incomeBasis: 1000,
     expenses: [{ amount: 300 }, { amount: 100 }],
-    investments: [{ tx_type: 'deposit', amount: 150 }, { tx_type: 'dividend', amount: 20 }, { tx_type: 'buy', amount: -50 }],
+    moves: [{ net: 150 }, { net: 100 }, { net: -50 }],
   })
   assert.equal(left, 400)
 })

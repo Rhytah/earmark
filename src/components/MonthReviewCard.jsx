@@ -3,9 +3,12 @@ import { Link } from 'react-router-dom'
 import { ArrowDownRight, ArrowUpRight, CalendarCheck } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { useAppSettings } from '../context/useAppSettings'
-import { useExpensesRange, useIncomeRange } from '../lib/hooks'
+import { useSpace } from '../context/useSpace'
+import { useExpensesRange, useIncomeRange, useInvestmentsRange } from '../lib/hooks'
 import { fmt } from '../lib/constants'
 import { buildMonthReview, monthBounds, previousMonth } from '../lib/monthReview'
+import { movesInMonth, setAsideMoves, splitMoney } from '../lib/setAside'
+import { useSavingsGoals } from '../lib/useSavingsGoals'
 import { Card, SectionTitle, Spinner } from './UI'
 import { budgetForMonth } from '../lib/budgetPeriods'
 
@@ -32,21 +35,27 @@ export default function MonthReviewCard({ month, compact = false }) {
   const range = { start: monthBounds(prev).start, end: monthBounds(month).end }
   const { expenses, loading } = useExpensesRange(range.start, range.end)
   const { entries, loading: incomeLoading } = useIncomeRange(range.start, range.end)
+  const { activeSpaceId } = useSpace()
+  const { transactions, loading: investmentsLoading } = useInvestmentsRange(range.start, range.end)
+  const { goals, loading: goalsLoading } = useSavingsGoals()
 
   const review = useMemo(() => {
     const inMonth = (r) => String(r.date).startsWith(month)
     const inPrev = (r) => String(r.date).startsWith(prev)
+    const moves = movesInMonth(setAsideMoves({ transactions: activeSpaceId ? [] : transactions, goals, settings }), month)
+    const now = splitMoney({ expenses: expenses.filter(inMonth), moves, settings })
     return buildMonthReview({
-      expenses: expenses.filter(inMonth),
-      prevExpenses: expenses.filter(inPrev),
+      expenses: now.spending,
+      setAside: now.setAside,
+      prevExpenses: splitMoney({ expenses: expenses.filter(inPrev), settings }).spending,
       income: entries.filter(inMonth),
       prevIncome: entries.filter(inPrev),
       budget: budgetForMonth(settings.budget, month),
     })
-  }, [expenses, entries, month, prev, settings.budget])
+  }, [expenses, entries, transactions, goals, activeSpaceId, month, prev, settings])
 
   const title = `Your ${format(parseISO(`${month}-01`), 'MMMM')} in review`
-  if (loading || incomeLoading) return compact ? null : <Spinner />
+  if (loading || incomeLoading || investmentsLoading || goalsLoading) return compact ? null : <Spinner />
   if (review.empty) {
     return compact ? null : (
       <Card style={{ marginBottom: '1rem' }}>
@@ -86,6 +95,12 @@ export default function MonthReviewCard({ month, compact = false }) {
           <div className="review-value">UGX {fmt(review.spent)}</div>
           <Change value={review.spentChange} />
         </div>
+        {review.setAside !== 0 && (
+          <div>
+            <div className="review-label">{review.setAside > 0 ? 'Set aside' : 'Taken from savings'}</div>
+            <div className="review-value">UGX {fmt(Math.abs(review.setAside))}</div>
+          </div>
+        )}
         <div>
           <div className="review-label">Income logged</div>
           <div className="review-value">UGX {fmt(review.income)}</div>
@@ -95,7 +110,7 @@ export default function MonthReviewCard({ month, compact = false }) {
           <div className="review-value" style={{ color: review.saved >= 0 ? 'var(--green)' : 'var(--red)' }}>
             UGX {fmt(Math.abs(review.saved))}
           </div>
-          {review.savedRate != null && <span className="shared-muted">{review.savedRate}% of income</span>}
+          {review.savedRate != null && <span className="shared-muted">kept {review.savedRate}% of income</span>}
         </div>
       </div>
 

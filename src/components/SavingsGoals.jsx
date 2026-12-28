@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { ChevronDown, ChevronUp, PiggyBank, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
-import { useAppSettings } from '../context/useAppSettings'
 import { useAuth } from '../context/useAuth'
 import { useSpace } from '../context/useSpace'
 import { useToast } from '../context/toastContext'
 import { fmt } from '../lib/constants'
 import { GOAL_STATUS, goalProgress } from '../lib/savingsProgress'
-import { addContribution, deleteContribution, deleteSavingsGoal, listSavingsGoals, saveSavingsGoal } from '../lib/savingsGoals'
+import { deleteContribution, deleteSavingsGoal, saveSavingsGoal } from '../lib/savingsGoals'
+import { useSavingsGoals } from '../lib/useSavingsGoals'
+import SetAsideSheet from './SetAsideSheet'
 import SpaceSelect from './SpaceSelect'
 import { Badge, Btn, Card, EmptyState, ProgressBar, Spinner } from './UI'
 import { confirmAction } from '../lib/confirm'
-
-const today = () => new Date().toISOString().slice(0, 10)
 
 function GoalForm({ initial, onClose, onSaved }) {
   const { user } = useAuth()
@@ -91,70 +90,11 @@ function GoalForm({ initial, onClose, onSaved }) {
   )
 }
 
-function ContributeForm({ goal, onDone }) {
-  const { settings } = useAppSettings()
-  const toast = useToast()
-  const savingsLines = settings.budget.filter((b) => b.type === 'savings').map((b) => b.category)
-  const [out, setOut] = useState(false)
-  const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(today())
-  const [note, setNote] = useState('')
-  const [logAs, setLogAs] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  const submit = async () => {
-    const n = Number(amount)
-    if (!n || n <= 0) return setError('Enter an amount above 0')
-    setBusy(true)
-    setError('')
-    try {
-      await addContribution(goal, { amount: out ? -n : n, date, note, logAsCategory: out ? '' : logAs })
-      toast(out ? `Took UGX ${fmt(n)} out of ${goal.name}` : `Added UGX ${fmt(n)} to ${goal.name}`)
-      onDone()
-    } catch (err) {
-      setError(err.message)
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="settle-form">
-      <div className="shared-checks">
-        <label>
-          <input type="radio" checked={!out} onChange={() => setOut(false)} /> Add money
-        </label>
-        <label>
-          <input type="radio" checked={out} onChange={() => setOut(true)} /> Take money out
-        </label>
-      </div>
-      <div className="shared-invite-row">
-        <input type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount (UGX)" aria-label="Amount" />
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Date" style={{ maxWidth: 160 }} />
-      </div>
-      <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Note (optional)" aria-label="Note" />
-      {!out && savingsLines.length > 0 && (
-        <select value={logAs} onChange={(e) => setLogAs(e.target.value)} aria-label="Also log as an expense">
-          <option value="">Don&apos;t log it as spending</option>
-          {savingsLines.map((c) => (
-            <option key={c} value={c}>Also log under {c} (counts toward that budget line)</option>
-          ))}
-        </select>
-      )}
-      {error && <div className="shared-error">{error}</div>}
-      <div className="shared-actions">
-        <Btn onClick={() => void submit()} disabled={busy}>{busy ? 'Saving…' : out ? 'Take out' : 'Add'}</Btn>
-        <Btn variant="ghost" onClick={onDone} disabled={busy}>Cancel</Btn>
-      </div>
-    </div>
-  )
-}
-
 function GoalCard({ goal, onEdit }) {
   const { user } = useAuth()
   const { activeSpaceId, memberName } = useSpace()
   const toast = useToast()
-  const [adding, setAdding] = useState(false)
+  const [sheet, setSheet] = useState(null) // null | 'in' | 'out'
   const [showHistory, setShowHistory] = useState(false)
   const p = goalProgress(goal, goal.savings_contributions)
   const status = GOAL_STATUS[p.status]
@@ -163,7 +103,7 @@ function GoalCard({ goal, onEdit }) {
   const remove = async () => {
     const ok = await confirmAction({
       title: `Delete ${goal.name}?`,
-      message: `Its ${history.length} contribution${history.length === 1 ? '' : 's'} go too. Expenses you logged for it are kept.`,
+      message: `Its ${history.length} contribution${history.length === 1 ? '' : 's'} go too. What you set aside goes back to Left to spend. Expenses you logged for it are kept.`,
       confirmLabel: 'Delete goal',
       danger: true,
     })
@@ -211,15 +151,17 @@ function GoalCard({ goal, onEdit }) {
               .filter(Boolean)
               .join(' ')}
       </p>
-      {adding ? (
-        <ContributeForm goal={goal} onDone={() => setAdding(false)} />
-      ) : (
-        !goal.archived && (
-          <Btn size="sm" onClick={() => setAdding(true)} className="shared-btn-icon">
-            <Plus size={14} /> Add money
+      <div style={{ display: 'flex', gap: 8 }}>
+        {!goal.archived && (
+          <Btn size="sm" onClick={() => setSheet('in')} className="shared-btn-icon">
+            <Plus size={14} /> Set aside
           </Btn>
-        )
-      )}
+        )}
+        {p.saved > 0 && (
+          <Btn size="sm" variant="ghost" onClick={() => setSheet('out')}>Take out</Btn>
+        )}
+      </div>
+      {sheet && <SetAsideSheet to={`goal:${goal.id}`} out={sheet === 'out'} onClose={() => setSheet(null)} />}
       {history.length > 0 && (
         <>
           <button type="button" className="sms-prompt-more" style={{ marginTop: 10 }} onClick={() => setShowHistory((v) => !v)}>
@@ -261,27 +203,10 @@ function GoalCard({ goal, onEdit }) {
 
 /** Goals tab: named savings goals with contributions, personal or shared. */
 export default function SavingsGoals() {
-  const { activeSpaceId, activeSpace } = useSpace()
+  const { activeSpace } = useSpace()
   const toast = useToast()
-  const [goals, setGoals] = useState(null)
+  const { goals, loading, error } = useSavingsGoals()
   const [editing, setEditing] = useState(null) // {} new
-  const [error, setError] = useState('')
-
-  const load = useCallback(async () => {
-    try {
-      setGoals(await listSavingsGoals(activeSpaceId))
-    } catch (err) {
-      setError(err.message)
-      setGoals([])
-    }
-  }, [activeSpaceId])
-
-  useEffect(() => {
-    void Promise.resolve().then(() => load())
-    const reload = () => void load()
-    window.addEventListener('earmark:goals-changed', reload)
-    return () => window.removeEventListener('earmark:goals-changed', reload)
-  }, [load])
 
   return (
     <>
@@ -305,13 +230,13 @@ export default function SavingsGoals() {
           }}
         />
       )}
-      {goals === null ? (
+      {loading ? (
         <Spinner />
       ) : goals.length === 0 ? (
         <EmptyState
           icon={<PiggyBank size={28} />}
           title="No savings goals yet"
-          message="School fees, a new phone, a trip, a plot of land: set a target and add money as you save."
+          message="School fees, a new phone, a trip, a plot of land: set a target and set money aside for it."
           action={<Btn onClick={() => setEditing({})}>Create a goal</Btn>}
         />
       ) : (

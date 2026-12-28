@@ -5,6 +5,7 @@
  */
 import { CARRY_OVER_SOURCE } from './income'
 import { monthBounds, previousMonth } from './monthReview'
+import { EMERGENCY_SOURCE } from './setAside'
 
 /** Offer the step in the first days of a month only. */
 export const LEFTOVER_OFFER_DAYS = 10
@@ -16,13 +17,11 @@ const monthName = (month) => {
   return new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'long' })
 }
 
-/** Same sum as the Dashboard's "Left to spend": income basis − spent − put into investments. */
-export function monthLeftover({ incomeBasis, expenses = [], investments = [] }) {
+/** Same sum as the Dashboard's "Left to spend": income basis − spent − set aside (net of money taken back out). */
+export function monthLeftover({ incomeBasis, expenses = [], moves = [] }) {
   const spent = expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0)
-  const invested = investments
-    .filter((t) => t.tx_type === 'buy' || t.tx_type === 'deposit')
-    .reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0)
-  return Math.round((Number(incomeBasis) || 0) - spent - invested)
+  const setAside = moves.reduce((s, m) => s + m.net, 0)
+  return Math.round((Number(incomeBasis) || 0) - spent - setAside)
 }
 
 /**
@@ -54,18 +53,21 @@ export function checkSplit(total, amounts) {
  * was left in, so it counts against that month — not against this month's spending.
  * The carry-over is income on the 1st of `intoMonth` (the current month).
  */
-export function leftoverRecords({ fromMonth, intoMonth, amounts, goals = [], spaceId = null, investmentName = 'Savings' }) {
+export function leftoverRecords({ fromMonth, intoMonth, amounts, goals = [], spaceId = null, investmentName = 'Savings', emergencyName = 'Emergency fund' }) {
   const prev = fromMonth
   const lastDay = monthBounds(prev).end
   const note = `Left over from ${monthName(prev)}`
   const n = (k) => Math.max(0, Math.round(Number(amounts?.[k]) || 0))
-  const out = { contributions: [], investment: null, carry: null }
+  const out = { contributions: [], investment: null, emergency: null, carry: null }
   for (const g of goals) {
     const amount = n(`goal:${g.id}`)
     if (amount) out.contributions.push({ goal: g, amount, date: lastDay, note })
   }
   if (!spaceId && n('invest')) {
     out.investment = { date: lastDay, asset: investmentName, tx_type: 'deposit', amount: n('invest'), notes: note, ref: `leftover-${prev}` }
+  }
+  if (!spaceId && n('emergency')) {
+    out.emergency = { date: lastDay, asset: emergencyName, tx_type: 'deposit', amount: n('emergency'), notes: note, source: EMERGENCY_SOURCE, ref: `leftover-emergency-${prev}` }
   }
   if (n('carry')) {
     out.carry = {
