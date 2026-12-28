@@ -99,7 +99,7 @@ export function SetAsideDueCard({ toGo, month, paid, settings, goals, transactio
         <Card className="due-card">
           <div className="due-head">
             <SectionTitle style={{ marginBottom: 0 }}>
-              <PiggyBank size={15} aria-hidden /> To set aside this month
+              <PiggyBank size={15} aria-hidden /> To save this month
             </SectionTitle>
             <button
               type="button"
@@ -120,7 +120,7 @@ export function SetAsideDueCard({ toGo, month, paid, settings, goals, transactio
                 <strong>{r.category}</strong>
                 <small>UGX {fmt(r.left)} to go{r.done > 0 ? ` of UGX ${fmt(r.planned)}` : ''}</small>
               </span>
-              <Btn size="sm" onClick={() => setSheet({ to: placeFor(r.category), amount: r.left })}>Set aside</Btn>
+              <Btn size="sm" onClick={() => setSheet({ to: placeFor(r.category), amount: r.left })}>Save</Btn>
             </div>
           ))}
         </Card>

@@ -32,9 +32,9 @@ test('phones: the day before and the day it runs out, items together', () => {
 
 test('phones: savings on your day, this month if some is left, and next month', () => {
   const toGo = savingsToGo({ budget, month: '2026-12' })
-  assert.deepEqual(brief(planNotes({ budget, toGo, config, now })), [['12/28', 'UGX 200,000 to set aside'], ['1/28', 'UGX 300,000 to set aside']])
-  assert.deepEqual(brief(planNotes({ budget, toGo: [], config, now })), [['1/28', 'UGX 300,000 to set aside']])
-  assert.deepEqual(brief(planNotes({ budget, toGo, config, now: new Date(2026, 11, 30) })), [['1/28', 'UGX 300,000 to set aside']])
+  assert.deepEqual(brief(planNotes({ budget, toGo, config, now })), [['12/28', 'UGX 200,000 to save'], ['1/28', 'UGX 300,000 to save']])
+  assert.deepEqual(brief(planNotes({ budget, toGo: [], config, now })), [['1/28', 'UGX 300,000 to save']])
+  assert.deepEqual(brief(planNotes({ budget, toGo, config, now: new Date(2026, 11, 30) })), [['1/28', 'UGX 300,000 to save']])
 })
 
 test('browser: what ran out lately, else savings on the day', () => {

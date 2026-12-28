@@ -58,20 +58,20 @@ export default function SetAsideCard({ moves, expenses, settings, monthLabel, on
     <Card className="aside-card">
       <div className="aside-head">
         <div>
-          <SectionTitle>Set aside in {monthLabel}</SectionTitle>
+          <SectionTitle>Saved in {monthLabel}</SectionTitle>
           <strong className="aside-total">UGX {fmt(putIn - takenOut)}</strong>
           {takenOut > 0 && (
             <p className="aside-sub">UGX {fmt(putIn)} put in, UGX {fmt(takenOut)} taken out</p>
           )}
         </div>
         <div className="aside-actions">
-          <Btn size="sm" onClick={() => onOpen({})}>Set aside</Btn>
+          <Btn size="sm" onClick={() => onOpen({})}>Save</Btn>
           <Btn size="sm" variant="ghost" onClick={() => onOpen({ out: true })}>Take out</Btn>
         </div>
       </div>
       {rows.length === 0 ? (
         <p className="aside-sub">
-          Nothing yet. Money you set aside comes off Left to spend once and is never counted as spending.
+          Nothing yet. Money you save comes off Left to spend once and is never counted as spending.
         </p>
       ) : (
         <ul className="aside-list">

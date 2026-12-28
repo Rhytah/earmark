@@ -322,7 +322,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
           investmentRow({ date: form.date, asset: route.asset || description, tx_type: route.tx_type, amount, notes: description }),
         ])
         if (e) throw new Error(e.message)
-        toast(route.emergency ? `Set aside in ${route.asset}` : `Saved to Investments · ${route.asset || description}`)
+        toast(route.emergency ? `Saved in ${route.asset}` : `Saved to Investments · ${route.asset || description}`)
       } else if (route.destination === 'income') {
         const { error: e } = await saveIncomeEntry({
           date: form.date,

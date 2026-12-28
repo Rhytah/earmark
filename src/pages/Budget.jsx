@@ -431,7 +431,7 @@ export default function Budget() {
             <b>UGX {fmt(planned)}</b>
           </div>
           <div>
-            <small>Spent and set aside</small>
+            <small>Spent and saved</small>
             <b className={spent > planned ? 'budget-over' : ''}>UGX {fmt(spent)}</b>
           </div>
           {!loading && !historyLoading && billRows.toPay > 0 && (
@@ -451,7 +451,7 @@ export default function Budget() {
         </div>
         <div className="budget-summary-legend">
           <span><i style={{ background: 'var(--accent)' }} /> planned of income</span>
-          <span><i style={{ background: 'var(--green)' }} /> spent and set aside of planned</span>
+          <span><i style={{ background: 'var(--green)' }} /> spent and saved of planned</span>
         </div>
       </Card>
 
@@ -496,7 +496,7 @@ export default function Budget() {
               </div>
               {g.id === 'savings' && (
                 <button type="button" className="budget-btn budget-btn--sm budget-btn--ghost budget-group-aside" onClick={() => setSettingAside(true)}>
-                  <Plus size={15} /> Set money aside
+                  <Plus size={15} /> Save money
                 </button>
               )}
             </section>
@@ -537,7 +537,7 @@ export default function Budget() {
                         <span>
                           {o.bills.length
                             ? o.bills.map((b) => `${b.name}, UGX ${fmt(b.amount)} ${frequencyLabel(b)}`).join(' · ')
-                            : `${o.category === GOALS_LINE ? 'set aside' : 'spent'} this ${per.label.toLowerCase()}`}
+                            : `${o.category === GOALS_LINE ? 'saved' : 'spent'} this ${per.label.toLowerCase()}`}
                         </span>
                         <span className="budget-left">
                           <Plus size={13} /> Add as a line

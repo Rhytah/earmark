@@ -207,7 +207,7 @@ export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [
             <div className="budget-timing">
               <button type="button" className={timing === 'spread' ? 'active' : ''} onClick={() => setTiming('spread')}>
                 <strong>Spread it out</strong>
-                <small>Set aside about UGX {fmt(monthlyAverage({ period, period_amount: value }))} every month</small>
+                <small>Save about UGX {fmt(monthlyAverage({ period, period_amount: value }))} every month</small>
               </button>
               <button type="button" className={timing === 'due' ? 'active' : ''} onClick={() => setTiming('due')}>
                 <strong>Pay when it’s due</strong>

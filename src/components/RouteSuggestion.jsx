@@ -6,7 +6,7 @@ const ICON = { investment: TrendingUp, income: Wallet, bill: CalendarCheck, tran
 
 /** What the button does, per destination. `editing` = the entry is already saved. */
 function actionLabel(s, editing) {
-  if (s.emergency) return 'Set it aside'
+  if (s.emergency) return 'Count it as savings'
   if (s.destination === 'investment') return editing ? 'Move to Investments' : 'Save to Investments'
   if (s.destination === 'income') return editing ? 'Move to income' : 'Log as income'
   if (s.destination === 'bill') return `Mark ${s.bill.name} paid`
@@ -40,7 +40,7 @@ export default function RouteSuggestion({ suggestion, editing = false, busy = fa
       <div className="route-suggestion-body">
         <strong>
           {suggestion.emergency
-            ? `Setting money aside in ${suggestion.asset}?`
+            ? `Saving money in ${suggestion.asset}?`
             : suggestion.destination === 'investment'
             ? `Is this an investment${suggestion.asset ? ` in ${suggestion.asset}` : ''}?`
             : suggestion.destination === 'income'

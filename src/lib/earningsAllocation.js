@@ -271,11 +271,11 @@ function buildInsights(ctx) {
 
   if (ctx.remaining >= 0) {
     lines.push(
-      `UGX ${fmtNum(ctx.remaining)} unallocated (${100 - ctx.allocationPct}% of income) after spending and money set aside.`,
+      `UGX ${fmtNum(ctx.remaining)} unallocated (${100 - ctx.allocationPct}% of income) after spending and savings.`,
     )
   } else {
     lines.push(
-      `Over-allocated by UGX ${fmtNum(Math.abs(ctx.remaining))} — spending and money set aside exceed income this month.`,
+      `Over-allocated by UGX ${fmtNum(Math.abs(ctx.remaining))} — spending and savings exceed income this month.`,
     )
   }
 
@@ -310,7 +310,7 @@ function buildInsights(ctx) {
   }
 
   if (ctx.setAside > 0) {
-    lines.push(`UGX ${fmtNum(ctx.setAside)} set aside this month.`)
+    lines.push(`UGX ${fmtNum(ctx.setAside)} saved this month.`)
   }
 
   const underWithRoom = ctx.categoryRows.filter((r) => r.status === 'under' && r.variance > 50000)

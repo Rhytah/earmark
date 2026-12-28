@@ -176,7 +176,7 @@ export default function Reports() {
               color={report.focusRemaining < 0 ? 'var(--red)' : 'var(--green)'}
             />
             <MetricCard
-              label={`Set aside (${monthLabel(focusMonth)})`}
+              label={`Saved (${monthLabel(focusMonth)})`}
               value={report.focusSetAside}
               sub="Savings, not spending"
               color="var(--accent)"
@@ -281,7 +281,7 @@ export default function Reports() {
               sub="Snapshot vs prior"
             />
             {report.asideByLine.map((row) => (
-              <MetricCard key={row.category} label={`${row.category} (${monthLabel(focusMonth)})`} value={row.actual} color="var(--accent)" sub="Set aside" />
+              <MetricCard key={row.category} label={`${row.category} (${monthLabel(focusMonth)})`} value={row.actual} color="var(--accent)" sub="Saved" />
             ))}
             {report.takenOut > 0 && (
               <MetricCard label={`Taken out of savings (${monthLabel(focusMonth)})`} value={report.takenOut} color="var(--amber)" sub="Back in Left to spend" />

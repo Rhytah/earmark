@@ -230,7 +230,7 @@ export default function LeftoverCard({ fromMonth, intoMonth, viewing = false, go
             `UGX ${fmt(progress.remaining)} to go`,
           )
         })}
-        {!activeSpaceId && row('emergency', '🛟', settings.emergency_category, 'Set aside for a rainy day')}
+        {!activeSpaceId && row('emergency', '🛟', settings.emergency_category, 'Saved for a rainy day')}
         {!activeSpaceId && (
           <div className="leftover-row-wrap">
             {row('invest', '📈', 'Investments', 'Logged as money put in')}

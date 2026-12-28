@@ -666,7 +666,7 @@ export default function Settings() {
             </label>
             <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 14, cursor: 'pointer' }}>
               <input type="checkbox" checked={planReminders.savings} onChange={(e) => updateTrackingReminders({ savings: e.target.checked })} />
-              Remind me to set aside what I planned to save
+              Remind me to save what I planned
             </label>
             <div style={{ ...fieldStyle, maxWidth: 220 }}>
               <label style={labelStyle} htmlFor="savings-day">Day of the month to remind me</label>
