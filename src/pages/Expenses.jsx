@@ -23,6 +23,7 @@ import { fmt, getCurrentMonth } from '../lib/constants'
 import ExpenseSheetSync from '../components/ExpenseSheetSync'
 import { useToast } from '../context/toastContext'
 import ScanReceiptModal from '../components/ScanReceiptModal'
+import CategorySelect from '../components/CategorySelect'
 import CategorySuggestion from '../components/CategorySuggestion'
 import { refreshCategoryMemory, suggestCategory, useCategoryMemory } from '../lib/categorySuggest'
 import SmsImportModal from '../components/SmsImportModal'
@@ -448,19 +449,15 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
           {field('Date', <input type="date" value={form.date} onChange={e => set('date', e.target.value)} />)}
           {field('Category', (
             <>
-              <select
+              <CategorySelect
                 value={form.category}
-                onChange={(e) => {
+                categories={categoryOptions}
+                spaceId={targetSpaceId}
+                onChange={(cat) => {
                   setCategoryTouched(true)
-                  set('category', e.target.value)
+                  set('category', cat)
                 }}
-              >
-                {categoryOptions.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+              />
               <CategorySuggestion
                 suggestion={suggested}
                 current={form.category}

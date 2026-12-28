@@ -6,6 +6,11 @@ export const BUDGET_GROUPS = [
   { id: 'savings', label: 'Savings', hint: 'Money you put away on purpose' },
 ]
 
+const LINE_COLORS = ['#ff8c5a', '#38bdf8', '#ffb347', '#a78bfa', '#f472b6', '#3dbe7a', '#5b8cff', '#facc15', '#2dd4bf', '#f87171']
+
+/** A colour no other line uses yet, for a new line. */
+export const nextLineColor = (used = []) => LINE_COLORS.find((c) => !used.includes(c)) || LINE_COLORS[0]
+
 const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
 
 /** Why a line can't be deleted (it's linked to something), or null. Personal settings only. */
@@ -46,6 +51,19 @@ export function upsertLine(budget, original, line) {
   if (i === -1) next.push(saved)
   else next[i] = { ...budget[i], ...saved }
   return { budget: next }
+}
+
+/**
+ * A category typed while logging an expense. Returns { existing } with the line's own name
+ * when the budget already has it (any case), or { line } to add as a monthly line.
+ */
+export function newCategoryLine(budget, { name, type = 'variable', amount = 0 }) {
+  const category = String(name || '').trim()
+  const match = budget.find((b) => same(b.category, category))
+  if (match) return { existing: match.category }
+  return {
+    line: { category, type, color: nextLineColor(budget.map((b) => b.color)), period: 'month', period_amount: Number(amount) || 0 },
+  }
 }
 
 export function removeLine(budget, name) {

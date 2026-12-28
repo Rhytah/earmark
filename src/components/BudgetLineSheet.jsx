@@ -13,9 +13,7 @@ import {
   periodInfo,
   quarterlyMonths,
 } from '../lib/budgetPeriods'
-import { BUDGET_GROUPS } from '../lib/budgetEdits'
-
-const COLORS = ['#ff8c5a', '#38bdf8', '#ffb347', '#a78bfa', '#f472b6', '#3dbe7a', '#5b8cff', '#facc15', '#2dd4bf', '#f87171']
+import { BUDGET_GROUPS, nextLineColor } from '../lib/budgetEdits'
 
 const toNumber = (s) => Number(String(s).replace(/[^\d.]/g, '')) || 0
 const grouped = (n) => (n ? new Intl.NumberFormat('en-US').format(n) : '')
@@ -29,7 +27,7 @@ const grouped = (n) => (n ? new Intl.NumberFormat('en-US').format(n) : '')
 export default function BudgetLineSheet({ line, isNew: isNewProp, usedColors = [], history, itemsMonthly = 0, onSave, onDelete, onClose, busy, error }) {
   // A line pre-filled from "Not in your budget" is still a new one.
   const isNew = isNewProp ?? !line
-  const freshColor = COLORS.find((c) => !usedColors.includes(c)) || COLORS[0]
+  const freshColor = nextLineColor(usedColors)
   const start = normalizeLine(
     line || {
       category: '',

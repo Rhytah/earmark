@@ -10,6 +10,7 @@ import { mergeStatements } from '../lib/bankStatement'
 import { readStatementFile } from '../lib/bankStatementFile'
 import { compareStatement } from '../lib/statementMatch'
 import { loadRecordedEntries } from '../lib/statementRecords'
+import CategorySelect from './CategorySelect'
 import { useCategoryMemory } from '../lib/categorySuggest'
 import { buildDraft, draftAmount, saveDrafts } from '../lib/smsImport'
 import { Btn, Card, Spinner } from './UI'
@@ -29,7 +30,7 @@ function Amount({ row }) {
 }
 
 /** One statement line that isn't in Earmark, ready to add. */
-function MissedRow({ row, draft, onChange, categories, incomeSources }) {
+function MissedRow({ row, draft, onChange, categories, incomeSources, spaceId }) {
   const adding = draft.include && draft.kind !== 'skip'
   return (
     <li className={`statement-row${adding ? '' : ' statement-row--off'}`}>
@@ -66,9 +67,7 @@ function MissedRow({ row, draft, onChange, categories, incomeSources }) {
           <option value="skip">{row.tx.kind === 'transfer' ? row.tx.label : "Don't add"}</option>
         </select>
         {draft.kind === 'expense' && (
-          <select value={draft.category} onChange={(e) => onChange({ category: e.target.value })} aria-label="Category">
-            {categories.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <CategorySelect value={draft.category} categories={categories} spaceId={spaceId} onChange={(category) => onChange({ category })} aria-label="Category" />
         )}
         {draft.kind === 'income' && (
           <select value={draft.source} onChange={(e) => onChange({ source: e.target.value })} aria-label="Income source">
@@ -243,6 +242,7 @@ export default function StatementCheckModal({ onClose }) {
           draft={drafts.get(r.id)}
           onChange={(patch) => change(r.id, patch)}
           categories={categories}
+          spaceId={activeSpaceId}
           incomeSources={incomeSources}
         />
       ))}

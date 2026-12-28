@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildBudgetView, lineInUse, removeLine, renameBudgetReferences, upsertLine } from './budgetEdits.js'
+import { buildBudgetView, lineInUse, newCategoryLine, removeLine, renameBudgetReferences, upsertLine } from './budgetEdits.js'
 import { periodRange } from './budgetPeriods.js'
 
 const budget = [
@@ -68,4 +68,17 @@ test('buildBudgetView groups lines and totals the view', () => {
   assert.equal(view.unplanned, 600000)
   assert.equal(view.spent, 1280000)
   assert.deepEqual(view.offBudget, [{ category: 'Airtime', spent: 30000 }])
+})
+
+test('newCategoryLine reuses a line you already have, or makes a monthly one', () => {
+  assert.deepEqual(newCategoryLine(budget, { name: ' groceries ' }), { existing: 'Groceries' })
+
+  const { line } = newCategoryLine([{ category: 'Food', color: '#ff8c5a' }], { name: ' Hair & beauty ' })
+  assert.equal(line.category, 'Hair & beauty')
+  assert.notEqual(line.color, '#ff8c5a')
+  const added = upsertLine(budget, null, line).budget.at(-1)
+  assert.deepEqual([added.type, added.period, added.amount], ['variable', 'month', 0])
+
+  // An empty name is left for upsertLine to refuse.
+  assert.match(upsertLine(budget, null, newCategoryLine(budget, { name: ' ' }).line).error, /name/)
 })
