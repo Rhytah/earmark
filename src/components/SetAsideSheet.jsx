@@ -145,7 +145,7 @@ export default function SetAsideSheet({ to = '', out: startOut = false, amount: 
         }
       }
       toast({
-        message: out ? `Took UGX ${fmt(n)} out of ${name}` : `Set aside UGX ${fmt(n)} for ${name}`,
+        message: out ? `Took UGX ${fmt(n)} out of ${name}` : `Saved UGX ${fmt(n)} in ${name}`,
         action: { label: 'Undo', onClick: () => void undo(remove) },
       })
       onClose()
@@ -156,7 +156,7 @@ export default function SetAsideSheet({ to = '', out: startOut = false, amount: 
   }
 
   const nowhere = !own && !goalsLoading && !openGoals.length
-  const title = out ? 'Take money out' : 'Set money aside'
+  const title = out ? 'Take money out' : 'Save money'
 
   return createPortal(
     <div className="budget-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
@@ -168,9 +168,9 @@ export default function SetAsideSheet({ to = '', out: startOut = false, amount: 
           </button>
         </div>
 
-        <div className="budget-seg" role="group" aria-label="Set aside or take out">
+        <div className="budget-seg" role="group" aria-label="Save or take out">
           <button type="button" className={out ? '' : 'active'} aria-pressed={!out} onClick={() => setOut(false)}>
-            Set aside
+            Save
           </button>
           <button type="button" className={out ? 'active' : ''} aria-pressed={out} onClick={() => setOut(true)}>
             Take out
@@ -253,7 +253,7 @@ export default function SetAsideSheet({ to = '', out: startOut = false, amount: 
                 Cancel
               </button>
               <button type="submit" className="budget-btn" disabled={busy || loading}>
-                {busy ? 'Saving…' : twin ? 'Save it anyway' : out ? 'Take out' : 'Set aside'}
+                {busy ? 'Saving…' : twin ? 'Save it anyway' : out ? 'Take out' : 'Save'}
               </button>
             </div>
           </>

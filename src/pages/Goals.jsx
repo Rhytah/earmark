@@ -244,7 +244,7 @@ export default function Goals() {
         </div>
         <div className="page-header-actions">
           <MonthPicker value={month} onChange={setMonth} />
-          <Btn onClick={() => setSheet({})}>Set aside</Btn>
+          <Btn onClick={() => setSheet({})}>Save money</Btn>
           <Btn onClick={openEditor} variant="ghost" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <RefreshCw size={15} /> Update balances
           </Btn>
@@ -358,7 +358,7 @@ export default function Goals() {
 
           <div className="metric-grid" style={{ marginBottom: '1.5rem' }}>
             <MetricCard
-              label={`Set aside (${view.focusMonthLabel})`}
+              label={`Saved (${view.focusMonthLabel})`}
               value={view.totals.contributedThisMonth}
               sub={`Plan: UGX ${fmt(view.totals.combinedMonthlyBudget)}/mo`}
               color="var(--green)"
@@ -525,7 +525,7 @@ export default function Goals() {
               </p>
             )}
             <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
-              <Btn size="sm" onClick={() => setSheet({ to: 'emergency' })}>Set aside</Btn>
+              <Btn size="sm" onClick={() => setSheet({ to: 'emergency' })}>Save</Btn>
               <Btn size="sm" variant="ghost" onClick={() => setSheet({ to: 'emergency', out: true })}>Take out</Btn>
             </div>
           </Card>
@@ -536,7 +536,7 @@ export default function Goals() {
               <Link to="/settings" style={{ color: 'var(--accent)', fontWeight: 600 }}>
                 Settings
               </Link>
-              . What you set aside or take out updates the balance by itself. Use Update balances when your savings
+              . What you save or take out updates the balance by itself. Use Update balances when your savings
               account shows a different figure.
             </p>
           </Card>
@@ -682,7 +682,7 @@ export default function Goals() {
                 Import investment statements <ChevronRight size={14} />
               </Link>
               <button type="button" className="spending-profile-link" style={{ background: 'none', border: 0, padding: 0, cursor: 'pointer' }} onClick={() => setSheet({ to: 'new' })}>
-                Set money aside <ChevronRight size={14} />
+                Save money <ChevronRight size={14} />
               </button>
               <Link to="/settings" className="spending-profile-link">
                 Edit goal targets <ChevronRight size={14} />

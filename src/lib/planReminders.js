@@ -49,8 +49,8 @@ export function savingsToGo({ budget, month, expenses = [], moves = [] }) {
 
 const total = (rows) => rows.reduce((s, r) => s + r.left, 0)
 const savingsText = (rows) => ({
-  title: `UGX ${fmt(total(rows))} to set aside`,
-  body: `${names(rows.map((r) => r.category))}. Tap to set it aside.`,
+  title: `UGX ${fmt(total(rows))} to save`,
+  body: `${names(rows.map((r) => r.category))}. Tap to save it.`,
   route: '/goals',
 })
 

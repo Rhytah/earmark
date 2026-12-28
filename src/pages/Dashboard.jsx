@@ -219,7 +219,7 @@ export default function Dashboard() {
     })
     offBudget.categories = [...offBudgetCats].sort((a, b) => a.localeCompare(b))
 
-    // Savings lines also count money set aside, so they agree with "Set aside" above.
+    // Savings lines also count money set aside, so they agree with "Saved" above.
     const actuals = withSetAside(spendMap, moves)
     const asideByLine = netByLine(moves)
     const byCategory = budget.map((b) => {
@@ -376,7 +376,7 @@ export default function Dashboard() {
             <strong style={{ color: totalSpend > monthlyIncome * 0.8 ? 'var(--red)' : undefined }}>{money(totalSpend)}</strong>
           </Link>
           <Link to="/goals" className="dashboard-hero-stat">
-            <span>{setAside < 0 ? 'From savings' : 'Set aside'}</span>
+            <span>{setAside < 0 ? 'From savings' : 'Saved'}</span>
             <strong>{money(Math.abs(setAside))}</strong>
           </Link>
         </div>
@@ -541,7 +541,7 @@ export default function Dashboard() {
                     {!unbudgeted && <small>of {money(cat.amount)}</small>}
                   </span>
                   {cat.setAside > 0 && cat.setAside < cat.actual && (
-                    <span className="breakdown-row-note">UGX {fmt(cat.setAside)} set aside, the rest logged as expenses</span>
+                    <span className="breakdown-row-note">UGX {fmt(cat.setAside)} saved, the rest logged as expenses</span>
                   )}
                 </Link>
               )

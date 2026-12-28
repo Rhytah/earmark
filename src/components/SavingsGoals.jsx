@@ -103,7 +103,7 @@ function GoalCard({ goal, onEdit }) {
   const remove = async () => {
     const ok = await confirmAction({
       title: `Delete ${goal.name}?`,
-      message: `Its ${history.length} contribution${history.length === 1 ? '' : 's'} go too. What you set aside goes back to Left to spend. Expenses you logged for it are kept.`,
+      message: `Its ${history.length} contribution${history.length === 1 ? '' : 's'} go too. What you saved goes back to Left to spend. Expenses you logged for it are kept.`,
       confirmLabel: 'Delete goal',
       danger: true,
     })
@@ -154,7 +154,7 @@ function GoalCard({ goal, onEdit }) {
       <div style={{ display: 'flex', gap: 8 }}>
         {!goal.archived && (
           <Btn size="sm" onClick={() => setSheet('in')} className="shared-btn-icon">
-            <Plus size={14} /> Set aside
+            <Plus size={14} /> Save
           </Btn>
         )}
         {p.saved > 0 && (
@@ -236,7 +236,7 @@ export default function SavingsGoals() {
         <EmptyState
           icon={<PiggyBank size={28} />}
           title="No savings goals yet"
-          message="School fees, a new phone, a trip, a plot of land: set a target and set money aside for it."
+          message="School fees, a new phone, a trip, a plot of land: set a target and save for it."
           action={<Btn onClick={() => setEditing({})}>Create a goal</Btn>}
         />
       ) : (

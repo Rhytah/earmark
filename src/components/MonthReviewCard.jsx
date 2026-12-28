@@ -97,7 +97,7 @@ export default function MonthReviewCard({ month, compact = false }) {
         </div>
         {review.setAside !== 0 && (
           <div>
-            <div className="review-label">{review.setAside > 0 ? 'Set aside' : 'Taken from savings'}</div>
+            <div className="review-label">{review.setAside > 0 ? 'Saved' : 'Taken from savings'}</div>
             <div className="review-value">UGX {fmt(Math.abs(review.setAside))}</div>
           </div>
         )}

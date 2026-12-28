@@ -46,7 +46,7 @@ import { confirmAction } from '../lib/confirm'
 
 const KIND_ORDER = ['deposit', 'buy', 'dividend', 'withdrawal', 'sell', 'fee']
 
-/** Plain money in or out goes through Set aside; this form keeps what only an investment has. */
+/** Plain money in or out goes through Save money; this form keeps what only an investment has. */
 const SET_ASIDE_KINDS = ['deposit', 'withdrawal']
 
 function UploadModal({ onClose, onImport }) {
@@ -632,7 +632,7 @@ function GettingStarted({ onAdd, onImport }) {
           <Upload size={15} /> Import a statement
         </Btn>
         <Btn variant="ghost" onClick={onAdd} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Plus size={15} /> Set money aside
+          <Plus size={15} /> Save money
         </Btn>
       </div>
       <p className="inv-start-hint">A statement from Sanlam, Prudential or your broker (PDF or CSV) fills in deposits, interest and your balance for you.</p>
@@ -739,7 +739,7 @@ export default function Investments() {
           <p className="page-subtitle">What you own, and how it is growing.</p>
         </div>
         <div className="page-header-actions">
-          <Btn onClick={() => setSheet({ to: names.length ? `asset:${names[0]}` : 'new' })}>Set aside</Btn>
+          <Btn onClick={() => setSheet({ to: names.length ? `asset:${names[0]}` : 'new' })}>Save money</Btn>
           <Btn variant="ghost" onClick={() => setShowUpload(true)} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <Upload size={15} /> Import statement
           </Btn>
@@ -824,7 +824,7 @@ export default function Investments() {
                           {bonuses > 0 ? `incl. UGX ${fmt(bonuses)} bonuses` : 'sum assured'}
                         </div>
                         <Btn size="sm" variant="ghost" style={{ marginTop: 6 }} onClick={() => setSheet({ to: `asset:${policyName(p)}` })}>
-                          Set aside premium
+                          Save for premium
                         </Btn>
                       </div>
                     </div>
@@ -899,7 +899,7 @@ export default function Investments() {
                 </button>
                 <div className="inv-holding-actions">
                   <button type="button" className="inv-holding-add" onClick={() => setSheet({ to: `asset:${assetFor(h.name)}` })}>
-                    Set aside
+                    Save
                   </button>
                   <button type="button" className="inv-holding-add" onClick={() => setSheet({ to: `asset:${assetFor(h.name)}`, out: true })}>
                     Take out
@@ -961,7 +961,7 @@ export default function Investments() {
               message={`Nothing ${selected === 'all' ? '' : `for ${selected} `}in ${monthLabel}.`}
               action={
                 <Btn size="sm" onClick={() => setSheet({ to: selected === 'all' ? 'new' : `asset:${assetFor(selected)}` })}>
-                  Set money aside
+                  Save money
                 </Btn>
               }
             />
