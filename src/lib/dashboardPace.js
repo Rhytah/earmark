@@ -6,6 +6,33 @@
 const pad = (n) => String(n).padStart(2, '0')
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 
+const isCurrentMonth = (month, today) => month === `${today.getFullYear()}-${pad(today.getMonth() + 1)}`
+
+/** First and last day of this week (Monday–Sunday), clipped to this month. */
+function weekInMonth(today, daysInMonth) {
+  const monday = today.getDate() - ((today.getDay() + 6) % 7)
+  return { start: Math.max(1, monday), end: Math.min(daysInMonth, monday + 6) }
+}
+
+/**
+ * Spent today and so far this week, income or not. Null unless `month` is the current one.
+ * @returns {null | { day: number, week: number }}
+ */
+export function spentSoFar({ month, expenses = [], today = new Date() }) {
+  if (!isCurrentMonth(month, today)) return null
+  const todayStr = isoDate(today)
+  const weekStartStr = `${month}-${pad(weekInMonth(today, 31).start)}`
+  let day = 0
+  let week = 0
+  for (const e of expenses) {
+    const amt = Number(e.amount) || 0
+    if (!e.date || e.date > todayStr) continue
+    if (e.date === todayStr) day += amt
+    if (e.date >= weekStartStr) week += amt
+  }
+  return { day, week }
+}
+
 /**
  * @param {object} p
  * @param {string} p.month      'YYYY-MM' being viewed
@@ -17,27 +44,12 @@ const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getD
  *   null when the month isn't the current one or there is no income to spread.
  */
 export function spendingAllowance({ month, income, remaining, expenses = [], today = new Date() }) {
-  const current = `${today.getFullYear()}-${pad(today.getMonth() + 1)}`
-  if (month !== current || !(income > 0)) return null
+  if (!isCurrentMonth(month, today) || !(income > 0)) return null
 
   const day = today.getDate()
   const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate()
-  // Week runs Monday–Sunday, clipped to this month.
-  const weekday = (today.getDay() + 6) % 7 // 0 = Monday
-  const monday = day - weekday
-  const weekStart = Math.max(1, monday)
-  const weekEnd = Math.min(daysInMonth, monday + 6)
-
-  const todayStr = isoDate(today)
-  const weekStartStr = `${month}-${pad(weekStart)}`
-  let spentToday = 0
-  let spentWeek = 0
-  for (const e of expenses) {
-    const amt = Number(e.amount) || 0
-    if (!e.date || e.date > todayStr) continue
-    if (e.date === todayStr) spentToday += amt
-    if (e.date >= weekStartStr) spentWeek += amt
-  }
+  const { start: weekStart, end: weekEnd } = weekInMonth(today, daysInMonth)
+  const { day: spentToday, week: spentWeek } = spentSoFar({ month, expenses, today })
 
   // What was left when the day (or week) began, spread over the days from then on.
   const perDayFrom = (leftThen, fromDay) => Math.max(0, leftThen) / (daysInMonth - fromDay + 1)

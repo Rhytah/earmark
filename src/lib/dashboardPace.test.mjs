@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spendingAllowance, pickTopGoal } from './dashboardPace.js'
+import { spendingAllowance, spentSoFar, pickTopGoal } from './dashboardPace.js'
 
 // Thu 24 Dec 2026: 8 days left including today; week Mon 21 – Sun 27.
 const today = new Date(2026, 11, 24)
@@ -26,6 +26,17 @@ test('nothing left means a zero allowance; other months and no income give null'
   assert.equal(spendingAllowance({ month: '2026-12', income: 1000, remaining: -50, today }).day.budget, 0)
   assert.equal(spendingAllowance({ month: '2026-11', income: 1000, remaining: 10, today }), null)
   assert.equal(spendingAllowance({ month: '2026-12', income: 0, remaining: 10, today }), null)
+})
+
+test('spent so far: today and this week, without needing income', () => {
+  const expenses = [
+    { date: '2026-12-24', amount: 20 },
+    { date: '2026-12-21', amount: 30 },
+    { date: '2026-12-20', amount: 500 }, // last week
+    { date: '2026-12-26', amount: 70 }, // still to come
+  ]
+  assert.deepEqual(spentSoFar({ month: '2026-12', expenses, today }), { day: 20, week: 50 })
+  assert.equal(spentSoFar({ month: '2026-11', expenses, today }), null)
 })
 
 test('top goal: closest to done, skipping archived and reached', () => {
