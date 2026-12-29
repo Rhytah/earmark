@@ -4,6 +4,7 @@ import Login from './Login'
 import { startDemo } from '../lib/demo'
 import { OPEN_SIGNUP_KEY } from '../components/DemoBanner'
 import { useCountUp } from '../lib/useCountUp'
+import { shortAmount as short } from '../lib/constants'
 import { isNativeApp } from '../lib/native'
 
 const STEPS = [
@@ -29,7 +30,7 @@ const FEATURES = [
     icon: Sparkles,
     color: 'var(--accent)',
     title: 'See what’s left, at a glance',
-    text: 'One number that matters — what you can still spend this month — with a ring that fills as the month goes.',
+    text: 'What you’ve spent today and this week, and how much remains for the month, right at the top of Home.',
   },
   {
     icon: Camera,
@@ -51,6 +52,17 @@ const FEATURES = [
   },
 ]
 
+// Sample figures for the phone, shaped like the top of Home (SpentTodaySection).
+// They add up: ten days to go, so today's limit is (remaining + today) / 10.
+const PREVIEW_MONEY = {
+  today: 42000,
+  todayLimit: 126000,
+  week: 285000,
+  weekLimit: 809000,
+  remaining: 1218000,
+  income: 1880000,
+}
+
 const PREVIEW_ROWS = [
   { name: 'Groceries', emoji: '🛒', pct: 60, color: '#ff8c5a' },
   { name: 'Transport', emoji: '🚌', pct: 63, color: '#38bdf8' },
@@ -59,7 +71,7 @@ const PREVIEW_ROWS = [
 ]
 
 const PREVIEW_TOASTS = [
-  '✓ Added Market run · UGX 96,000',
+  '✓ Added Market run · UGX 26,000',
   '🎯 Emergency fund is full!',
   '🔥 5-day no-spend streak',
   '✓ Added Boda to work · UGX 7,000',
@@ -102,10 +114,8 @@ function useReveal() {
 
 /** A phone-sized picture of the dashboard so visitors can see what they'll get. */
 function AppPreview() {
-  const r = 26
-  const c = 2 * Math.PI * r
-  const amount = useCountUp(1222000, 2200)
-  const pct = useCountUp(65, 1900)
+  const today = useCountUp(PREVIEW_MONEY.today, 1900)
+  const remaining = useCountUp(PREVIEW_MONEY.remaining, 2200)
   const toast = usePreviewToast()
   const month = new Date().toLocaleString('en-US', { month: 'long' })
   return (
@@ -116,39 +126,34 @@ function AppPreview() {
           <span>Good morning 👋</span>
           <b>{month}</b>
         </div>
+        <div className="landing-preview-mood">🎉 Ahead of pace</div>
         <div className="landing-phone-hero">
-          <div>
-            <div className="landing-preview-label">Left to spend</div>
-            <div className="landing-preview-amount">UGX {amount.toLocaleString('en-US')}</div>
-            <div className="landing-preview-mood">🎉 Ahead of pace</div>
+          <small>Spent today</small>
+          <div className="landing-preview-amount">
+            <small>UGX</small> {short(today)}
           </div>
-          <svg viewBox="0 0 64 64" width="60" height="60" className="landing-preview-ring">
-            <circle cx="32" cy="32" r={r} fill="none" stroke="var(--border2)" strokeWidth="7" />
-            <circle
-              cx="32"
-              cy="32"
-              r={r}
-              fill="none"
-              stroke="var(--green)"
-              strokeWidth="7"
-              strokeLinecap="round"
-              strokeDasharray={c}
-              strokeDashoffset={c * 0.35}
-              transform="rotate(-90 32 32)"
-            />
-            <text x="32" y="37" textAnchor="middle" fontSize="13" fontWeight="800" fill="var(--text)">
-              {pct}%
-            </text>
-          </svg>
+          <div className="landing-preview-bar">
+            <i style={{ width: `${(PREVIEW_MONEY.today / PREVIEW_MONEY.todayLimit) * 100}%`, background: 'var(--accent)' }} />
+          </div>
+          <div className="landing-preview-foot">
+            <span>of {short(PREVIEW_MONEY.todayLimit)}</span>
+            <span>{short(PREVIEW_MONEY.todayLimit - PREVIEW_MONEY.today)} left</span>
+          </div>
         </div>
         <div className="landing-phone-tiles">
           <div>
-            <small>Today</small>
-            <b>UGX 40,700</b>
+            <small>This week</small>
+            <b>
+              <small>UGX</small> {short(PREVIEW_MONEY.week)}
+            </b>
+            <small>of {short(PREVIEW_MONEY.weekLimit)}</small>
           </div>
           <div>
-            <small>This week</small>
-            <b>UGX 284,900</b>
+            <small>Remaining</small>
+            <b style={{ color: 'var(--green)' }}>
+              <small>UGX</small> {short(remaining)}
+            </b>
+            <small>of {short(PREVIEW_MONEY.income)} this month</small>
           </div>
         </div>
         <div className="landing-phone-title">Budget</div>
