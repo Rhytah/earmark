@@ -12,6 +12,7 @@ import ProfileTrends from '../components/ProfileTrends'
 import SpendingProfile from '../components/SpendingProfile'
 import { Spinner } from '../components/UI'
 import ProfileIdentityCard from '../components/ProfileIdentityCard'
+import YearWrappedCard from '../components/YearWrappedCard'
 
 // Spending personality and badges are yours: everything you logged, in any space.
 const MINE = { space: 'mine' }
@@ -51,6 +52,7 @@ export default function Profile() {
       </header>
 
       <ProfileIdentityCard />
+      <YearWrappedCard />
 
       {loading ? (
         <Spinner />
