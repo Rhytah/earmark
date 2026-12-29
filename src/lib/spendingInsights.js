@@ -37,7 +37,7 @@ export function itemKey(name) {
     .slice(0, 40)
 }
 
-function group(rows, keyFn, labelFn) {
+export function group(rows, keyFn, labelFn) {
   const map = new Map()
   for (const e of rows) {
     const key = keyFn(e)
