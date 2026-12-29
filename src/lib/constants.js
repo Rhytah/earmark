@@ -76,3 +76,7 @@ export const getCurrentMonth = () => {
   const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 }
+
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 })
+/** Short amounts (150K, 2.8M) for big figures. */
+export const shortAmount = (n) => compact.format(Math.round(n))

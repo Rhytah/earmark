@@ -1,11 +1,7 @@
 import { Link } from 'react-router-dom'
-import { fmtUGX } from '../lib/constants'
+import { fmtUGX, shortAmount as short } from '../lib/constants'
 import { useCountUp } from '../lib/useCountUp'
 import { Card } from './UI'
-
-// Short amounts (150K, 2.8M) so the figures can be big. The exact one is in the tooltip.
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 })
-const short = (n) => compact.format(Math.round(n))
 
 const barColor = (spent, limit) =>
   spent > limit ? 'var(--red)' : spent > limit * 0.85 ? 'var(--amber)' : 'var(--accent)'

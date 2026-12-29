@@ -3727,49 +3727,52 @@ select option { background: var(--surface-solid); }
   align-items: baseline;
   font-size: var(--text-sm);
   color: var(--muted);
-  margin-bottom: var(--space-3);
+  margin-bottom: 0.15rem;
 }
 .landing-phone-head b {
   color: var(--text);
 }
 .landing-phone-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
   padding: var(--space-3);
   border-radius: var(--radius);
-  background: color-mix(in srgb, var(--green) 9%, var(--surface-solid));
+  background: var(--surface2);
   margin-bottom: var(--space-2);
 }
-.landing-preview-label {
+.landing-phone-hero small,
+.landing-phone-tiles small {
   font-size: var(--text-2xs);
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 .landing-preview-amount {
-  font-size: 1.35rem;
+  font-size: 2.6rem;
   font-weight: 800;
+  line-height: 1.1;
   letter-spacing: -0.03em;
-  color: var(--green);
   font-variant-numeric: tabular-nums;
+}
+.landing-preview-amount small,
+.landing-phone-tiles b small {
+  display: inline;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.landing-preview-amount small { font-size: 0.35em; }
+.landing-phone-hero .landing-preview-bar { margin: var(--space-2) 0 0.35rem; }
+.landing-preview-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--text-2xs);
+  color: var(--muted);
 }
 .landing-preview-mood {
   font-size: var(--text-xs);
   color: var(--muted);
+  margin-bottom: var(--space-3);
   animation: landing-pop 0.72s var(--ease) 2.08s both;
 }
 @keyframes landing-pop {
   from { opacity: 0; transform: scale(0.85); }
   60% { opacity: 1; transform: scale(1.04); }
-}
-.landing-preview-ring {
-  flex-shrink: 0;
-}
-.landing-preview-ring circle:last-of-type {
-  animation: ring-in 1.92s var(--ease) both;
 }
 .landing-phone-tiles {
   display: grid;
@@ -3782,13 +3785,12 @@ select option { background: var(--surface-solid); }
   border-radius: var(--radius-sm);
   background: var(--surface2);
 }
-.landing-phone-tiles small {
-  display: block;
-  font-size: var(--text-2xs);
-  color: var(--muted);
-}
+.landing-phone-hero > small,
+.landing-phone-tiles > div > small { display: block; }
 .landing-phone-tiles b {
-  font-size: var(--text-sm);
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
 }
 .landing-phone-title {
   font-size: var(--text-xs);
