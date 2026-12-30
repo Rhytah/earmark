@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDays, deleteItem, formatQty, itemsInExpense, joinQuantity, monthlyCost, normalizeItem, previewRefills, readQuantity,
+  addDays, deleteItem, formatQty, itemsInExpense, joinQuantity, monthlyCost, normalizeItem, periodCover, previewRefills, readQuantity,
   saveItem, splitQuantity, trackBudgetItems, trackItem, withCount, withIgnored,
 } from './budgetItems.js'
-import { coverText, planningRange } from './budgetItemText.js'
+import { coverText, planningRange, untilDate } from './budgetItemText.js'
 import { itemKey } from './spendingInsights.js'
 import { normalizeBudget } from './sharedBudget.js'
 import { renameBudgetReferences, upsertLine } from './budgetEdits.js'
@@ -209,6 +209,16 @@ test('says what a recent purchase covers in the period being planned', () => {
   assert.equal(plan(monthly, [buy('2026-12-01', 2)], 'month', '2026-12-30', '2026-12-30'), null)
   assert.equal(plan(monthly, [], 'month', '2026-12-30', '2026-12-30'), null)
   assert.equal(plan(monthly, [buy('2026-12-28', 1)], 'month', '2027-03-01', '2026-12-30'), null)
+  // Olive oil, 0.2 of a litre left, planning a whole year: 2 litres reach into the next January.
+  const oil = { name: 'Olive oil', qty: 1, unit: 'l', lasts: 6, lasts_unit: 'month', counts: [{ date: '2026-12-30', left: 0.2 }] }
+  assert.deepEqual(plan(oil, [], 'year', '2026-12-30', '2026-12-30'), {
+    bought: 'You have about 200 ml left.',
+    lasts: 'It should last until about 4 Feb.',
+    plan: 'Buying 2 litres more would cover all of 2027.',
+  })
+  assert.equal(periodCover(trackItem(normalizeItem(oil), [], '2026-12-30'), planningRange('year', '2026-12-30', '2026-12-30'), '2026-12-30').until, '2028-01-30')
+  assert.equal(untilDate('2028-01-30', '2026-12-30'), '30 Jan 2028')
+  assert.equal(untilDate('2027-01-27', '2026-12-30'), '27 Jan')
   // Enough for all of it.
   assert.equal(plan(monthly, [buy('2026-12-28', 4)], 'month', '2027-01-01', '2026-12-30').plan, 'That covers January 2027.')
 })

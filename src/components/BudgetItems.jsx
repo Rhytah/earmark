@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, ShoppingBasket } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { describePlan, formatQty, monthlyCost, plural } from '../lib/budgetItems'
-import { coverText, shortDate, stateLabel } from '../lib/budgetItemText'
+import { coverText, stateLabel, untilDate } from '../lib/budgetItemText'
 import { Card } from './UI'
 import ItemBar from './ItemBar'
 
@@ -42,7 +42,7 @@ function ItemRow({ row, planning, today, onOpen }) {
               ? `${describePlan(item)} · ${category}`
               : `About ${formatQty(left, item.unit)} of ${formatQty(full, item.unit)} left`}
           </span>
-          <span>{runsOut && state !== 'out' ? `refill ${shortDate(runsOut)}` : ''}</span>
+          <span>{runsOut && state !== 'out' ? `refill ${untilDate(runsOut, today)}` : ''}</span>
         </span>
         <ItemNote row={row} />
         {cover && <span className="item-note item-cover">{cover.bought} {cover.plan}</span>}

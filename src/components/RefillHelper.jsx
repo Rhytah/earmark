@@ -2,10 +2,10 @@ import { useMemo } from 'react'
 import { ShoppingBasket } from 'lucide-react'
 import { useExpensesHistory } from '../lib/hooks'
 import { ITEM_HISTORY_MONTHS, formatQty, plural, previewRefills, trackBudgetItems } from '../lib/budgetItems'
-import { refillText, shortDate, stateLabel } from '../lib/budgetItemText'
+import { refillText, stateLabel, untilDate } from '../lib/budgetItemText'
 import ItemBar from './ItemBar'
 
-function describe(p) {
+function describe(p, today) {
   const { refill, item } = p
   const parts = []
   if (refill?.timing === 'early') {
@@ -13,7 +13,7 @@ function describe(p) {
     if (refill.leftover > 0) parts.push(`about ${formatQty(refill.leftover, item.unit)} should still be left`)
   } else if (refill?.timing === 'late') parts.push(`${plural(-refill.early, 'day')} after planned`)
   else if (refill?.timing === 'on-time') parts.push('right on time')
-  if (p.state !== 'out') parts.push(`lasts to ${shortDate(p.runsOut)}`)
+  if (p.state !== 'out') parts.push(`lasts to ${untilDate(p.runsOut, today)}`)
   return parts.join(' · ')
 }
 
@@ -58,7 +58,7 @@ export default function RefillHelper({ budget, expense, today, onPick }) {
             <span>+{p.estimated ? ' about' : ''} {formatQty(p.qty, p.item.unit)}</span>
           </span>
           <ItemBar row={p} />
-          <small>{describe(p)}</small>
+          <small>{describe(p, today)}</small>
         </div>
       ))}
     </div>

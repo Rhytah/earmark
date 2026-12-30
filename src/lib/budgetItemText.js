@@ -7,6 +7,11 @@ export function shortDate(date) {
   return `${d} ${MONTH_SHORT[m - 1]}`
 }
 
+/** A date ahead, with its year once "30 Jan" could be taken for the wrong one. */
+export function untilDate(date, today) {
+  return daysBetween(today, date) > 180 ? `${shortDate(date)} ${date.slice(0, 4)}` : shortDate(date)
+}
+
 /** Where an item stands, in a few words. */
 export function stateLabel({ state, daysLeft, finished }) {
   if (state === 'new') return 'Not bought yet'
@@ -58,8 +63,11 @@ export function coverText(row, range, today) {
   const bought = last && !counted
     ? `You bought ${last.estimated ? 'about ' : ''}${formatQty(last.qty, item.unit)} ${ago(last.date, today)}.`
     : `You have about ${formatQty(left, item.unit)} left.`
-  const plan = cover.more
-    ? `For ${range.label}, buying ${formatQty(cover.more, item.unit)} more would take you to about ${shortDate(cover.until)}.`
-    : `That covers ${cover.covered ? '' : 'nearly all of '}${range.label}.`
-  return { bought, lasts: `It should last until about ${shortDate(cover.runsOut)}.`, plan }
+  const more = cover.more && formatQty(cover.more, item.unit)
+  const plan = !more
+    ? `That covers ${cover.covered ? '' : 'nearly all of '}${range.label}.`
+    : cover.until > range.end
+      ? `Buying ${more} more would cover all of ${range.label}.`
+      : `For ${range.label}, buying ${more} more would take you to about ${untilDate(cover.until, today)}.`
+  return { bought, lasts: `It should last until about ${untilDate(cover.runsOut, today)}.`, plan }
 }
