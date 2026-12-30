@@ -30,7 +30,7 @@ export function splitDescription(description) {
 export function itemKey(name) {
   return String(name || '')
     .toLowerCase()
-    .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|gm|ml|l|ltrs?|litres?|pcs?|x|pack|pk)\b/g, ' ')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:kg|g|gm|ml|l|ltrs?|litres?|pcs?|x|packs?|pk|pieces?|packets?|bottles?|bars?|rolls?|tins?|trays?|bunch(?:es)?|box(?:es)?)\b/g, ' ')
     .replace(/[^a-z\s]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

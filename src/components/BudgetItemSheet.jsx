@@ -7,19 +7,24 @@ import {
   LASTS_UNITS, UNITS, describePlan, formatQty, lastsDays, monthlyCost, normalizeItem, plural, trackBudgetItems, withCount,
   withIgnored,
 } from '../lib/budgetItems'
-import { refillLink, shortDate, stateLabel } from '../lib/budgetItemText'
+import { coverText, refillLink, shortDate, stateLabel } from '../lib/budgetItemText'
 import ItemBar from './ItemBar'
 
 const grouped = (text) => {
   const n = Number(String(text).replace(/[^\d]/g, '')) || 0
   return n ? new Intl.NumberFormat('en-US').format(n) : ''
 }
+/** Nobody prices one gram: those keep one price for the whole amount. */
+const pricedWhole = (unit) => unit === 'g' || unit === 'ml'
+/** The price box for a total: per tray or kg, or the total itself for grams. */
+const priceText = (total, qty, unit) => grouped(Math.round(pricedWhole(unit) ? total : total / (Number(qty) || 1)))
+
 const decimal = (text) => String(text).replace(',', '.').replace(/[^\d.]/g, '')
 
 const boughtOn = (row, date) => row?.refills.find((r) => r.date === date)?.qty ?? 0
 
 /** Add an item, or change its plan. */
-function ItemForm({ row, lines, budget, expenses, today, busy, error, onSave, onDelete, onCancel }) {
+function ItemForm({ row, lines, budget, expenses, planning, today, busy, error, onSave, onDelete, onCancel }) {
   const item = row?.item
   const [name, setName] = useState(item?.name ?? '')
   const [category, setCategory] = useState(
@@ -29,23 +34,42 @@ function ItemForm({ row, lines, budget, expenses, today, busy, error, onSave, on
   const [unit, setUnit] = useState(item?.unit ?? 'kg')
   const [lasts, setLasts] = useState(String(item?.lasts ?? 1))
   const [lastsUnit, setLastsUnit] = useState(item?.lasts_unit ?? 'month')
-  const [price, setPrice] = useState(grouped(item?.price ?? ''))
+  const [price, setPrice] = useState(item?.price ? priceText(item.price, item.qty, item.unit) : '')
+  const [priceTouched, setPriceTouched] = useState(false)
   const [aka, setAka] = useState(item?.aka ?? '')
   const [have, setHave] = useState('')
 
+  const one = UNITS.find((u) => u.id === unit).one
+  const typedPrice = Number(price.replace(/\D/g, '')) || 0
+  // An untouched plan keeps its exact price, so opening and saving never rounds it.
+  const total = item && !priceTouched && Number(qty) === item.qty && unit === item.unit
+    ? item.price
+    : Math.round(pricedWhole(unit) ? typedPrice : typedPrice * Number(qty))
+  const changeUnit = (next) => {
+    if (total && pricedWhole(next) !== pricedWhole(unit)) setPrice(priceText(total, qty, next))
+    setUnit(next)
+  }
+
   const draft = useMemo(
-    () => ({ ...item, name, aka, qty: Number(qty), unit, lasts: Number(lasts), lasts_unit: lastsUnit, price: Number(price.replace(/\D/g, '')) }),
-    [item, name, aka, qty, unit, lasts, lastsUnit, price],
+    () => ({ ...item, name, aka, qty: Number(qty), unit, lasts: Number(lasts), lasts_unit: lastsUnit, price: total }),
+    [item, name, aka, qty, unit, lasts, lastsUnit, total],
   )
   const ready = name.trim().length > 1 && Number(qty) > 0 && Number(lasts) > 0
   // What your expenses already say about it, before you save.
   const found = useMemo(() => {
     if (!ready) return null
-    const clean = normalizeItem({ ...draft, id: draft.id || 'draft' })
+    let clean = normalizeItem({ ...draft, id: draft.id || 'draft' })
+    const track = (it) => {
+      const items = [...(line?.items || []).filter((i) => i.id !== it.id), it]
+      return trackBudgetItems([{ ...line, items }], expenses, today).find((r) => r.item.id === it.id)
+    }
     const line = budget.find((b) => b.category === category)
-    const items = [...(line?.items || []).filter((i) => i.id !== clean.id), clean]
-    return trackBudgetItems([{ ...line, items }], expenses, today).find((r) => r.item.id === clean.id)
-  }, [ready, draft, budget, category, expenses, today])
+    const row = track(clean)
+    if (have === '') return row
+    clean = withCount(clean, { date: today, left: Number(have), bought: boughtOn(row, today) })
+    return track(clean)
+  }, [ready, draft, budget, category, expenses, today, have])
+  const cover = found && coverText(found, planning, today)
 
   const submit = (e) => {
     e.preventDefault()
@@ -76,7 +100,7 @@ function ItemForm({ row, lines, budget, expenses, today, busy, error, onSave, on
         </label>
         <label className="budget-field">
           <span>Measured in</span>
-          <select value={unit} onChange={(e) => setUnit(e.target.value)}>
+          <select value={unit} onChange={(e) => changeUnit(e.target.value)}>
             {UNITS.map((u) => (
               <option key={u.id} value={u.id}>{u.many}</option>
             ))}
@@ -100,11 +124,17 @@ function ItemForm({ row, lines, budget, expenses, today, busy, error, onSave, on
       </div>
 
       <label className="budget-field">
-        <span>Usual price for that much (optional)</span>
+        <span>{pricedWhole(unit) ? 'Usual price for that much' : `Usual price for 1 ${one}`} (optional)</span>
         <div className="budget-amount-input">
           <em>UGX</em>
-          <input inputMode="numeric" value={price} onChange={(e) => setPrice(grouped(e.target.value))} placeholder="0" />
+          <input inputMode="numeric" value={price} onChange={(e) => {
+            setPrice(grouped(e.target.value))
+            setPriceTouched(true)
+          }} placeholder="0" />
         </div>
+        {total > 0 && Number(qty) !== 1 && !pricedWhole(unit) && (
+          <small className="item-hint">{formatQty(Number(qty), unit)} for UGX {fmt(total)}</small>
+        )}
       </label>
 
       {!item && (
@@ -119,6 +149,11 @@ function ItemForm({ row, lines, budget, expenses, today, busy, error, onSave, on
         <input value={aka} onChange={(e) => setAka(e.target.value)} placeholder="e.g. Kakira, sukaali" maxLength={120} />
       </label>
 
+      {cover && (
+        <div className="item-ask" aria-live="polite">
+          <p><strong>{cover.bought}</strong> {cover.lasts} {cover.plan}</p>
+        </div>
+      )}
       {ready && (
         <p className="budget-sheet-sum">
           {found?.last
@@ -151,12 +186,13 @@ function refillNote(r, unit) {
 }
 
 /** Where one item stands: what's left, how refills went against the plan, and quick corrections. */
-function ItemDetail({ row, today, busy, error, onChange, onEdit }) {
+function ItemDetail({ row, planning, today, busy, error, onChange, onEdit }) {
   const navigate = useNavigate()
   const { item, category, state, left, full, runsOut, last, pace, refills } = row
   const [counting, setCounting] = useState(false)
   const [amount, setAmount] = useState('')
   const unit = UNITS.find((u) => u.id === item.unit)
+  const cover = planning.start > today ? coverText(row, planning, today) : null
 
   const count = (date, value, bought) => onChange(category, withCount(item, { date, left: value, bought }))
   const countNow = (value) => {
@@ -180,6 +216,12 @@ function ItemDetail({ row, today, busy, error, onChange, onEdit }) {
             : `Of ${formatQty(full, item.unit)} · plan is ${describePlan(item)}${state === 'out' ? '' : ` · refill ${shortDate(runsOut)}`}`}
         </small>
       </div>
+
+      {cover && (
+        <div className="item-ask">
+          <p><strong>{cover.bought}</strong> {cover.lasts} {cover.plan}</p>
+        </div>
+      )}
 
       {ask && (
         <div className="item-ask">
@@ -256,6 +298,7 @@ function ItemDetail({ row, today, busy, error, onChange, onEdit }) {
                   <div key={p.id} className="item-history-buy">
                     <span>
                       {p.description} · {p.estimated ? 'about ' : ''}{formatQty(p.qty, item.unit)} · UGX {fmt(p.amount)}
+                      {!p.estimated && p.qty !== 1 && !pricedWhole(item.unit) && ` (${fmt(p.amount / p.qty)} per ${unit.one})`}
                     </span>
                     <button
                       type="button"
@@ -271,7 +314,7 @@ function ItemDetail({ row, today, busy, error, onChange, onEdit }) {
             ))}
           </ul>
           {refills.some((r) => r.estimated) && (
-            <p className="item-hint">“About” means the expense had no amount in it. Write it like “{item.name} {item.qty}{MEASURED[item.unit] || ''}” to be exact.</p>
+            <p className="item-hint">“About” means the expense doesn’t say how much you bought. Fill in its quantity to be exact.</p>
           )}
         </div>
       )}
@@ -284,9 +327,8 @@ function ItemDetail({ row, today, busy, error, onChange, onEdit }) {
     </div>
   )
 }
-const MEASURED = { kg: 'kg', g: 'g', l: 'L', ml: 'ml' }
 
-export default function BudgetItemSheet({ row, lines, budget, expenses, today, busy, error, onSave, onDelete, onClose }) {
+export default function BudgetItemSheet({ row, lines, budget, expenses, planning, today, busy, error, onSave, onDelete, onClose }) {
   const [editing, setEditing] = useState(!row)
   const sheetRef = useRef(null)
   const isNew = !row
@@ -316,6 +358,7 @@ export default function BudgetItemSheet({ row, lines, budget, expenses, today, b
             lines={lines}
             budget={budget}
             expenses={expenses}
+            planning={planning}
             today={today}
             busy={busy}
             error={error}
@@ -326,7 +369,7 @@ export default function BudgetItemSheet({ row, lines, budget, expenses, today, b
             onCancel={() => (isNew ? onClose() : setEditing(false))}
           />
         ) : (
-          <ItemDetail row={row} today={today} busy={busy} error={error} onChange={onSave} onEdit={() => setEditing(true)} />
+          <ItemDetail row={row} planning={planning} today={today} busy={busy} error={error} onChange={onSave} onEdit={() => setEditing(true)} />
         )}
       </div>
     </div>,

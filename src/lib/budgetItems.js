@@ -179,8 +179,9 @@ export function readQuantity(text, item, amount = 0) {
     if (n && /\d/.test(n)) rest = rest.replace(n, ' ')
   }
   const units = Object.keys(UNIT_BY_WORD).sort((a, b) => b.length - a.length).join('|')
-  const sized = rest.match(new RegExp(String.raw`([^\p{L}\p{N}.,/])(${NUM})\s*(?:a\s+)?(${units})(?![\p{L}\p{N}])`, 'u'))
-  if (sized) {
+  const sizes = [...rest.matchAll(new RegExp(String.raw`([^\p{L}\p{N}.,/])(${NUM})\s*(?:a\s+)?(${units})(?![\p{L}\p{N}])`, 'gu'))]
+  // "Coke 500ml 3 bottles" is 3 bottles: the size it comes in isn't how many.
+  for (const sized of sizes) {
     const each = convert(toNumber(sized[2].replace(/\s/g, '')), UNIT_BY_WORD[sized[3]], item.unit)
     const before = rest.slice(0, sized.index + 1).match(/(?:^|\s)(\d+)\s*[x×*]\s*$/)
     const after = rest.slice(sized.index + sized[0].length).match(/^\s*[x×*]\s*(\d+)(?![\p{L}\p{N}])/u)
@@ -188,12 +189,58 @@ export function readQuantity(text, item, amount = 0) {
     if (each > 0 && times > 0) return round(each * times)
     // "2 x 500g" of something counted in packets is 2 of them.
     if ((before || after) && !MEASURE[item.unit]) return times
-    return null
   }
+  if (sizes.length) return null
   const bare = rest.match(new RegExp(String.raw`[^\p{L}\p{N}.,/](?:[x×*]\s*)?(${NUM})(?:\s*[x×*])?(?![\p{L}\p{N}]|[.,/]\d)`, 'u'))
   const n = bare ? toNumber(bare[1].replace(/\s/g, '')) : 0
   // A big bare number is a price, a reference or a year, not how many.
   return n > 0 && n !== Number(amount) && n <= item.qty * 20 ? round(n) : null
+}
+
+/** "3 kg", "1 tray", exactly as an expense's description spells it. */
+export function quantityText(qty, unit) {
+  const u = UNIT_BY_ID[unit] || UNIT_BY_ID.pcs
+  return `${qty} ${Number(qty) === 1 ? u.one : u.many}`
+}
+
+/** What was bought is the part before " · shop". */
+const headOf = (text) => {
+  const at = text.search(/\s+·\s+/)
+  return at === -1 ? [text, ''] : [text.slice(0, at), text.slice(at)]
+}
+
+/**
+ * Put how much was bought into a description: ("Eggs · Carrefour", 1, 'tray') → "Eggs 1 tray · Carrefour".
+ * It replaces a quantity of the same kind already written there. Without a quantity the text stays as it is.
+ */
+export function joinQuantity(description, qty, unit) {
+  const text = String(description || '').trim()
+  const n = round(positive(qty))
+  if (!text || !n) return text
+  const same = UNITS.filter((u) => u.id === unit || (MEASURE[u.id] && MEASURE[u.id][0] === MEASURE[unit]?.[0]))
+  const words = same.flatMap((u) => u.words).sort((a, b) => b.length - a.length).join('|')
+  const [head, tail] = headOf(text)
+  const written = new RegExp(
+    String.raw`(^|\s)(?:\d+\s*[x×*]\s*)?(?:${NUM})\s*(?:a\s+)?(?:${words})(?:\s*[x×*]\s*\d+)?(?![\p{L}\p{N}])(?:\s+of(?=\s))?`, 'iu',
+  )
+  const name = head.replace(written, ' ').replace(/\s+/g, ' ').trim()
+  return `${name || head} ${quantityText(n, unit)}${tail}`
+}
+
+/**
+ * The reverse, for editing: "Eggs 1 tray · Carrefour" → { description: "Eggs · Carrefour", qty: '1', unit: 'tray' }.
+ * Only takes a quantity out when joinQuantity would write back the very same text.
+ */
+export function splitQuantity(description) {
+  const text = String(description || '')
+  const [head, tail] = headOf(text)
+  const m = head.match(/^(.*\S)\s+(\d+(?:\.\d+)?)\s+(\p{L}+)$/u)
+  const unit = m && UNIT_BY_WORD[m[3]]
+  if (unit) {
+    const parts = { description: m[1] + tail, qty: m[2], unit }
+    if (joinQuantity(parts.description, parts.qty, unit) === text) return parts
+  }
+  return { description: text, qty: '', unit: '' }
 }
 
 /** One purchase can name several things: "Sugar 2kg, rice 5kg and soap". */
@@ -332,6 +379,30 @@ function usualPace(item, refills) {
   const planned = lastsDays(item)
   const actual = Math.max(1, Math.round((item.qty / used) * days))
   return Math.abs(actual - planned) >= Math.max(2, planned * 0.1) ? { days: actual, faster: actual < planned } : null
+}
+
+/** Amounts you can actually buy: whole trays or packets, half kilos and litres. */
+const BUY_STEP = { kg: 0.5, l: 0.5, g: 50, ml: 50 }
+
+/**
+ * What's still there from earlier shopping when a period starts, and what it takes to get
+ * through the period. `row` is from trackItem, `range` is { start, end }.
+ * Null when nothing will be left by then, or the period is over.
+ */
+export function periodCover(row, range, today) {
+  const { item, left, runsOut, state } = row
+  if (state === 'new' || state === 'out' || range.end < today) return null
+  const from = range.start > today ? range.start : today
+  if (runsOut <= from) return null
+  const rate = item.qty / lastsDays(item)
+  const start = Math.max(0, left - rate * daysBetween(today, from))
+  const short = rate * (daysBetween(from, range.end) + 1) - start
+  const daysShort = daysBetween(runsOut, range.end) + 1
+  const step = BUY_STEP[item.unit] || 1
+  let more = short > 0 ? round(Math.round(short / step) * step) : 0
+  // A day or two short is close enough; more than that needs another one.
+  if (!more && daysShort > 3) more = step
+  return { runsOut, more, until: more ? addDays(runsOut, Math.floor(more / rate + 1e-6)) : runsOut, covered: daysShort <= 0 }
 }
 
 const URGENCY = { out: 0, low: 1, ok: 2, new: 3 }

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Plus, ShoppingBasket } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { describePlan, formatQty, monthlyCost, plural } from '../lib/budgetItems'
-import { shortDate, stateLabel } from '../lib/budgetItemText'
+import { coverText, shortDate, stateLabel } from '../lib/budgetItemText'
 import { Card } from './UI'
 import ItemBar from './ItemBar'
 
@@ -24,7 +24,9 @@ function ItemNote({ row }) {
   return null
 }
 
-function ItemRow({ row, onOpen }) {
+function ItemRow({ row, planning, today, onOpen }) {
+  // Only for a period that hasn't started: during it, what's left and the refill date say it all.
+  const cover = planning.start > today ? coverText(row, planning, today) : null
   const { item, category, state, left, full, runsOut } = row
   return (
     <button type="button" className="budget-line item-row" onClick={() => onOpen(row)}>
@@ -43,13 +45,14 @@ function ItemRow({ row, onOpen }) {
           <span>{runsOut && state !== 'out' ? `refill ${shortDate(runsOut)}` : ''}</span>
         </span>
         <ItemNote row={row} />
+        {cover && <span className="item-note item-cover">{cover.bought} {cover.plan}</span>}
       </span>
     </button>
   )
 }
 
 /** The things you buy in your budget lines, how much is left, and when to refill. */
-export default function BudgetItems({ rows, onOpen, onAdd }) {
+export default function BudgetItems({ rows, planning, today, onOpen, onAdd }) {
   const [all, setAll] = useState(false)
 
   if (!rows.length) {
@@ -89,7 +92,7 @@ export default function BudgetItems({ rows, onOpen, onAdd }) {
       </div>
       <div className="budget-lines">
         {shown.map((row) => (
-          <ItemRow key={row.item.id} row={row} onOpen={onOpen} />
+          <ItemRow key={row.item.id} row={row} planning={planning} today={today} onOpen={onOpen} />
         ))}
         {rows.length > SHOWN && (
           <button type="button" className="item-more" onClick={() => setAll((v) => !v)}>

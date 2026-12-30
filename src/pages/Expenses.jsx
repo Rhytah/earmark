@@ -7,6 +7,8 @@ import { useSpace } from '../context/useSpace'
 import { useExpenses } from '../lib/hooks'
 import SpaceSelect from '../components/SpaceSelect'
 import RefillHelper from '../components/RefillHelper'
+import QuantityFields from '../components/QuantityFields'
+import { itemsInExpense, joinQuantity, normalizeItems, splitQuantity } from '../lib/budgetItems'
 import SplitFields from '../components/SplitFields'
 import AmountField from '../components/AmountField'
 import { HOME_CURRENCY, originalLabel, toStoredAmount } from '../lib/currency'
@@ -251,6 +253,12 @@ function ImportPasteModal({ onClose, categories, paymentMethods, onImport }) {
   )
 }
 
+/** A refill starts at its usual price, so changing how many changes the total. */
+const withPriceEach = (parts, total) => ({
+  ...parts,
+  each: Number(parts.qty) > 0 && Number(total) > 0 ? String(Math.round((Number(total) / Number(parts.qty)) * 100) / 100) : '',
+})
+
 /** Add a new expense (starting from `prefill` when there is one), or edit `initial` when it's given. */
 function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, categories, paymentMethods }) {
   const editing = Boolean(initial)
@@ -265,7 +273,9 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
       ? {
           date: initial.date,
           category: initial.category,
-          description: initial.description ?? '',
+          // The quantity is part of the saved description; here it gets its own boxes.
+          ...splitQuantity(initial.description),
+          each: '',
           // Foreign entries are edited in the currency they were logged in.
           amount: String((initial.currency ?? HOME_CURRENCY) !== HOME_CURRENCY ? initial.original_amount : initial.amount ?? ''),
           currency: initial.currency ?? HOME_CURRENCY,
@@ -276,7 +286,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
       : {
           date: today,
           category: categories.includes(prefill?.category) ? prefill.category : categories[0] ?? '',
-          description: prefill?.description ?? '',
+          ...withPriceEach(splitQuantity(prefill?.description), prefill?.amount),
           amount: prefill?.amount ?? '',
           currency: HOME_CURRENCY,
           rate: '',
@@ -325,6 +335,14 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     return r && !dismissedRoutes.includes(r.destination) ? r : null
   }, [canReroute, form, settings.investments_category, settings.emergency_category, bills, editing, dismissedRoutes])
 
+  // Until you pick one, the unit is the one your budget item is measured in.
+  const lineItems = useMemo(
+    () => normalizeItems(settings.budget.find((b) => b.category === form.category)?.items),
+    [settings.budget, form.category],
+  )
+  const unit = form.unit || itemsInExpense(lineItems, { description: form.description })[0]?.item.unit || 'pcs'
+  const fullDescription = joinQuantity(form.description, form.qty, unit)
+
   const recorded = useRecordedEntries([form.date])
   const repeat = useMemo(() => {
     const amount = toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0
@@ -340,7 +358,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     if (route.destination !== 'transfer' && (!typed || typed <= 0)) { setError('Enter the amount first'); return }
     if (form.currency !== HOME_CURRENCY && !(Number(form.rate) > 0)) { setError(`Enter the ${form.currency} rate`); return }
     const amount = toStoredAmount(typed || 0, form.currency, form.rate).amount
-    const description = form.description.trim()
+    const description = fullDescription.trim()
     const sources = incomeSourceOptions(settings)
     const source = /salary|payroll|wages/i.test(description) && sources.includes('Salary') ? 'Salary' : sources.includes('Other') ? 'Other' : sources[0] || 'Other'
     setRouting(true)
@@ -398,6 +416,14 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
 
+  const setQuantity = (patch) =>
+    setForm((f) => {
+      const next = { ...f, ...patch }
+      const total = Number(next.qty) * Number(next.each)
+      if (!('unit' in patch) && total > 0) next.amount = String(f.currency === HOME_CURRENCY ? Math.round(total) : Math.round(total * 100) / 100)
+      return next
+    })
+
   const setDescription = (value) => {
     const tip = suggestCategory(value, { categories: categoryOptions, memory })
     setSuggested(tip)
@@ -414,7 +440,10 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
   const pickRefill = ({ category, description, price }) => {
     setCategoryTouched(true)
     setSuggested(null)
-    setForm((f) => ({ ...f, category, description, amount: f.amount || (price && f.currency === HOME_CURRENCY ? String(price) : '') }))
+    setForm((f) => {
+      const usual = !f.amount && price && f.currency === HOME_CURRENCY ? String(price) : ''
+      return { ...f, category, ...withPriceEach(splitQuantity(description), usual), amount: f.amount || usual }
+    })
   }
 
   const handleSubmit = async () => {
@@ -437,7 +466,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
     const fields = {
       date: form.date,
       category: form.category,
-      description: form.description.trim(),
+      description: fullDescription.trim(),
       ...money,
       payment_method: form.payment_method,
     }
@@ -520,7 +549,7 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
                 id: initial?.id,
                 date: form.date,
                 category: form.category,
-                description: form.description,
+                description: fullDescription,
                 amount: toStoredAmount(Number(form.amount) || 0, form.currency, form.rate).amount || 0,
               }}
               today={localToday()}
@@ -534,9 +563,17 @@ function AddForm({ onAdd, onUpdate, initial = null, prefill = null, onClose, cat
             onAccept={() => void acceptRoute()}
             onDismiss={() => setDismissedRoutes((d) => [...d, route.destination])}
           />
+          <QuantityFields
+            value={{ qty: form.qty, unit, each: form.each }}
+            amount={form.amount}
+            currency={form.currency}
+            onChange={setQuantity}
+          />
           <AmountField
+            label={Number(form.qty) > 0 ? 'Total amount' : 'Amount'}
             value={{ amount: form.amount, currency: form.currency, rate: form.rate }}
-            onChange={(v) => setForm((f) => ({ ...f, ...v }))}
+            // A total typed by hand is what was paid, so the price of one follows from it.
+            onChange={(v) => setForm((f) => ({ ...f, ...v, each: v.amount === f.amount && v.currency === f.currency ? f.each : '' }))}
           />
           {field('Payment method', (
             <select value={form.payment_method} onChange={e => set('payment_method', e.target.value)}>

@@ -29,6 +29,7 @@ import BudgetLineSheet from '../components/BudgetLineSheet'
 import { LineBillsSummary } from '../components/LineBills'
 import BudgetItems from '../components/BudgetItems'
 import BudgetItemSheet from '../components/BudgetItemSheet'
+import { planningRange } from '../lib/budgetItemText'
 import SetAsideSheet from '../components/SetAsideSheet'
 
 const today = () => {
@@ -128,6 +129,7 @@ export default function Budget() {
   }
 
   const range = useMemo(() => periodRange(view, anchor), [view, anchor])
+  const planning = useMemo(() => planningRange(view, anchor, today()), [view, anchor])
   const isCurrent = today() >= range.start && today() <= range.end
   const budget = settings.budget
   const { expenses, loading } = useExpensesRange(range.start, range.end)
@@ -468,7 +470,7 @@ export default function Budget() {
       ) : (
         <>
           {!historyLoading && budget.length > 0 && (
-            <BudgetItems rows={itemRows} onOpen={(row) => showItem(row.item.id)} onAdd={() => showItem('new')} />
+            <BudgetItems rows={itemRows} planning={planning} today={today()} onOpen={(row) => showItem(row.item.id)} onAdd={() => showItem('new')} />
           )}
           {model.groups.map((g) => (
             <section key={g.id} className="budget-group" aria-labelledby={`budget-group-${g.id}`}>
@@ -587,6 +589,7 @@ export default function Budget() {
           lines={budget.filter((b) => b.type !== 'savings' || b.category === openRow?.category)}
           budget={budget}
           expenses={history}
+          planning={planning}
           today={today()}
           busy={busy}
           error={error}
