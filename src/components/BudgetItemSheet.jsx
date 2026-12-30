@@ -7,7 +7,7 @@ import {
   LASTS_UNITS, UNITS, describePlan, formatQty, lastsDays, monthlyCost, normalizeItem, plural, trackBudgetItems, withCount,
   withIgnored,
 } from '../lib/budgetItems'
-import { coverText, refillLink, shortDate, stateLabel } from '../lib/budgetItemText'
+import { coverText, refillLink, shortDate, stateLabel, untilDate } from '../lib/budgetItemText'
 import ItemBar from './ItemBar'
 
 const grouped = (text) => {
@@ -213,7 +213,7 @@ function ItemDetail({ row, planning, today, busy, error, onChange, onEdit }) {
         <small>
           {state === 'new'
             ? `Log an expense in ${category} that mentions “${item.name}” and it starts counting down.`
-            : `Of ${formatQty(full, item.unit)} · plan is ${describePlan(item)}${state === 'out' ? '' : ` · refill ${shortDate(runsOut)}`}`}
+            : `Of ${formatQty(full, item.unit)} · plan is ${describePlan(item)}${state === 'out' ? '' : ` · refill ${untilDate(runsOut, today)}`}`}
         </small>
       </div>
 
