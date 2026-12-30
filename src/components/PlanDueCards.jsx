@@ -50,7 +50,7 @@ export function RefillsDueCard({ budget }) {
         <SectionTitle style={{ marginBottom: 0 }}>
           <ShoppingBasket size={15} aria-hidden /> To refill
         </SectionTitle>
-        <Link to="/budget" className="inline-link">All items</Link>
+        <Link to="/shopping" className="inline-link">Shopping list</Link>
       </div>
       {due.slice(0, SHOWN).map((r) => (
         <div key={r.item.id} className="due-row">
@@ -64,7 +64,7 @@ export function RefillsDueCard({ budget }) {
           </button>
         </div>
       ))}
-      {due.length > SHOWN && <p className="due-more">{due.length - SHOWN} more on the Budget page</p>}
+      {due.length > SHOWN && <p className="due-more">{due.length - SHOWN} more on your shopping list</p>}
     </Card>
   )
 }

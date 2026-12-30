@@ -250,6 +250,9 @@ const partsOf = (description) =>
     .map((s) => s.trim())
     .filter(Boolean)
 
+/** Whether a description is about a single purchase; its shop (" · Carrefour") doesn't count. */
+export const namesOneThing = (description) => partsOf(headOf(String(description || ''))[0]).length === 1
+
 /**
  * Which of a line's items an expense refills: [{ item, qty, estimated }].
  * Without a written quantity it's worked out from the price paid, else taken as one planned refill.
