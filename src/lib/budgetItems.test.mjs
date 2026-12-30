@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  addDays, deleteItem, formatQty, itemsInExpense, monthlyCost, normalizeItem, previewRefills, readQuantity,
-  saveItem, trackBudgetItems, trackItem, withCount, withIgnored,
+  addDays, deleteItem, formatQty, itemsInExpense, joinQuantity, monthlyCost, normalizeItem, previewRefills, readQuantity,
+  saveItem, splitQuantity, trackBudgetItems, trackItem, withCount, withIgnored,
 } from './budgetItems.js'
+import { coverText, planningRange } from './budgetItemText.js'
+import { itemKey } from './spendingInsights.js'
 import { normalizeBudget } from './sharedBudget.js'
 import { renameBudgetReferences, upsertLine } from './budgetEdits.js'
 
@@ -161,4 +163,59 @@ test('words and money', () => {
   assert.equal(formatQty(1, 'bar'), '1 bar')
   assert.equal(formatQty(2.25, 'l'), '2.3 litres')
   assert.equal(monthlyCost(sugar), 15208)
+})
+
+test('a pack size next to a count is not the quantity', () => {
+  const coke = normalizeItem({ id: 'c', name: 'Coke', qty: 6, unit: 'bottle', lasts: 1, lasts_unit: 'month' })
+  assert.equal(readQuantity('Coke 500ml 3 bottles', coke), 3)
+})
+
+test('writes a quantity into a description and takes it out again unchanged', () => {
+  assert.equal(joinQuantity('Eggs', 1, 'tray'), 'Eggs 1 tray')
+  assert.equal(joinQuantity('Eggs · Carrefour', '2', 'tray'), 'Eggs 2 trays · Carrefour')
+  assert.equal(joinQuantity('Sugar 2kg', 3, 'kg'), 'Sugar 3 kg')
+  assert.equal(joinQuantity('2 kg of sugar', 500, 'g'), 'sugar 500 g')
+  assert.equal(joinQuantity('Coke 500ml', 3, 'bottle'), 'Coke 500ml 3 bottles')
+  assert.equal(joinQuantity('Eggs', '', 'tray'), 'Eggs')
+  assert.equal(joinQuantity('', 2, 'tray'), '')
+  assert.deepEqual(splitQuantity('Eggs 2 trays · Carrefour'), { description: 'Eggs · Carrefour', qty: '2', unit: 'tray' })
+  for (const text of ['Sugar 2kg', 'Eggs 1 trays', 'Rent', 'Coke 500ml', 'Flight 12 Jan', '2 kg']) {
+    assert.deepEqual(splitQuantity(text), { description: text, qty: '', unit: '' }, text)
+  }
+  for (const text of ['Eggs 1 tray', 'Sugar 0.5 kg', 'Coke 500ml 3 bottles', 'Milk 2 litres · Shop']) {
+    const p = splitQuantity(text)
+    assert.ok(p.qty, text)
+    assert.equal(joinQuantity(p.description, p.qty, p.unit), text)
+  }
+})
+
+test('an entry with a quantity still groups with the same thing without one', () => {
+  assert.equal(itemKey('Eggs 1 tray'), itemKey('Eggs'))
+  assert.equal(itemKey('Soap 3 bars'), itemKey('Soap'))
+})
+
+test('says what a recent purchase covers in the period being planned', () => {
+  const plan = (item, purchases, view, anchor, today) => {
+    const row = trackItem(normalizeItem(item), purchases, today)
+    return coverText(row, planningRange(view, anchor, today), today)
+  }
+  const monthly = { name: 'Eggs', qty: 2, unit: 'tray', lasts: 1, lasts_unit: 'month' }
+  assert.deepEqual(plan(monthly, [buy('2026-12-28', 1)], 'month', '2026-12-30', '2026-12-30'), {
+    bought: 'You bought 1 tray 2 days ago.',
+    lasts: 'It should last until about 12 Jan.',
+    plan: 'For January 2027, buying 1 tray more would take you to about 27 Jan.',
+  })
+  // Used up before the period starts, or never bought: nothing to say.
+  assert.equal(plan(monthly, [buy('2026-12-01', 2)], 'month', '2026-12-30', '2026-12-30'), null)
+  assert.equal(plan(monthly, [], 'month', '2026-12-30', '2026-12-30'), null)
+  assert.equal(plan(monthly, [buy('2026-12-28', 1)], 'month', '2027-03-01', '2026-12-30'), null)
+  // Enough for all of it.
+  assert.equal(plan(monthly, [buy('2026-12-28', 4)], 'month', '2027-01-01', '2026-12-30').plan, 'That covers January 2027.')
+})
+
+test('plans for the period on screen, or the next one when this one is nearly over', () => {
+  assert.equal(planningRange('month', '2026-12-10', '2026-12-10').start, '2026-12-01')
+  assert.equal(planningRange('month', '2026-12-30', '2026-12-30').start, '2027-01-01')
+  assert.equal(planningRange('month', '2027-02-01', '2026-12-10').start, '2027-02-01')
+  assert.equal(planningRange('month', '2026-10-01', '2026-12-10').start, '2026-12-01')
 })
