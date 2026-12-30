@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Plus, ShoppingBasket } from 'lucide-react'
 import { fmt } from '../lib/constants'
 import { describePlan, formatQty, monthlyCost, plural } from '../lib/budgetItems'
@@ -86,9 +87,14 @@ export default function BudgetItems({ rows, planning, today, onOpen, onAdd }) {
             {monthly > 0 && ` · about UGX ${fmt(monthly)} a month as planned`}
           </p>
         </div>
-        <button type="button" className="budget-btn budget-btn--ghost budget-btn--sm" onClick={onAdd}>
-          <Plus size={15} /> Add item
-        </button>
+        <div className="item-buttons">
+          <Link to="/shopping" className="budget-btn budget-btn--sm shopping-open">
+            <ShoppingBasket size={15} /> Shopping list{due > 0 && ` (${due})`}
+          </Link>
+          <button type="button" className="budget-btn budget-btn--ghost budget-btn--sm" onClick={onAdd}>
+            <Plus size={15} /> Add item
+          </button>
+        </div>
       </div>
       <div className="budget-lines">
         {shown.map((row) => (

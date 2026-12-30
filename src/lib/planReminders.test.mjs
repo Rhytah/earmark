@@ -40,7 +40,7 @@ test('phones: savings on your day, this month if some is left, and next month', 
 test('browser: what ran out lately, else savings on the day', () => {
   const out = on([buy('Sugar', '2026-11-30')], '2026-12-10')
   assert.deepEqual(refillsDue(out).map((r) => r.item.name), ['Sugar'])
-  assert.equal(noteForToday({ rows: out, config, now }).route, '/budget')
+  assert.equal(noteForToday({ rows: out, config, now }).route, '/shopping')
   // Stopped buying it long ago: no daily nagging.
   assert.equal(noteForToday({ rows: on([buy('Sugar', '2026-10-01')], '2026-12-10'), config, now }), null)
   const toGo = savingsToGo({ budget, month: '2026-12' })

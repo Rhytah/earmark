@@ -77,8 +77,8 @@ export function planNotes({ rows = [], budget = [], toGo = [], config, now = new
   const notes = [...slots.values()].map(({ at, kind, names: list }) => ({
     at,
     title: list.length > 1 ? `${list.length} items run out ${kind}` : `${list[0]} runs out ${kind}`,
-    body: `${names(list)}. Tap to see what to refill.`,
-    route: '/budget',
+    body: `${names(list)}. Tap for your shopping list.`,
+    route: '/shopping',
   }))
 
   if (config.savings) {
@@ -103,8 +103,8 @@ export function noteForToday({ rows = [], toGo = [], config, now = new Date() })
   if (fresh.length) {
     return {
       title: fresh.length > 1 ? `${fresh.length} items to refill` : `${fresh[0].item.name}: ${stateLabel(fresh[0]).toLowerCase()}`,
-      body: `${names(fresh.map((r) => r.item.name))}. Tap to see what to refill.`,
-      route: '/budget',
+      body: `${names(fresh.map((r) => r.item.name))}. Tap for your shopping list.`,
+      route: '/shopping',
     }
   }
   if (config.savings && toGo.length && now.getDate() === config.savings_day) return savingsText(toGo)

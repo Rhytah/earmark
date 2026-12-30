@@ -17,6 +17,9 @@ export const NAV_GROUPS = {
   ],
 }
 
+/** Pages opened from inside a tab, without a place of their own in it. */
+const INSIDE = { '/shopping': 'plan' }
+
 const MORE = ['/profile', '/reports', '/shared', '/settings', '/admin']
 
 const matches = (pathname, to) => pathname === to || pathname.startsWith(`${to}/`)
@@ -24,6 +27,9 @@ const matches = (pathname, to) => pathname === to || pathname.startsWith(`${to}/
 export function groupOf(pathname) {
   for (const [id, pages] of Object.entries(NAV_GROUPS)) {
     if (pages.some((p) => matches(pathname, p.to))) return id
+  }
+  for (const [to, id] of Object.entries(INSIDE)) {
+    if (matches(pathname, to)) return id
   }
   if (MORE.some((p) => matches(pathname, p))) return 'more'
   return null
