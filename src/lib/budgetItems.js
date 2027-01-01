@@ -46,6 +46,9 @@ const MAX_IGNORED = 200
 const TRACE = 0.05
 /** Refills this close to the planned date count as on time. */
 const ON_TIME_DAYS = 1
+/** A refill later than this many planned refills, and at least this many days, means some weren't logged. */
+const GAP_REFILLS = 2
+const GAP_DAYS = 30
 
 // ── Dates (local 'YYYY-MM-DD') ─────────────────────────────────────────────
 
@@ -366,12 +369,19 @@ export function trackItem(item, purchases, today) {
   }
 }
 
+/** The refills since the last long gap: nobody knows what was bought during one. */
+function sinceGap(item, refills) {
+  const gap = Math.max(GAP_DAYS, GAP_REFILLS * lastsDays(item))
+  return refills.slice(Math.max(0, refills.findLastIndex((r) => r.early !== null && -r.early > gap)))
+}
+
 /**
- * How long the planned quantity really lasts, from three or more refills:
+ * How long the planned quantity really lasts, from three or more refills with no long gap between them:
  * everything bought before the latest one was used between the first and the latest.
  * Null until there's enough to go on, or when it matches the plan.
  */
-function usualPace(item, refills) {
+function usualPace(item, allRefills) {
+  const refills = sinceGap(item, allRefills)
   if (refills.length < 3) return null
   // Assumed leftovers come from the plan itself, so only ones you told us about count.
   const known = (r) => (r.leftoverKnown ? r.leftover : 0)

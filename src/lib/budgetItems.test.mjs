@@ -248,3 +248,17 @@ test('refills from last year keep their year, and count days across New Year', (
   assert.equal(old.refills[1].early, -335)
   assert.equal(pastDate('2027-01-01', today), '1 Jan')
 })
+
+test('a long gap in the records is not a slow pace', () => {
+  const fuel = { id: 'f', name: 'Fuel', qty: 70, unit: 'l', lasts: 1, lasts_unit: 'month' }
+  const pace = (...bought) => {
+    const expenses = bought.map(([date, qty], id) => ({ id, date, category: 'Transport', description: `Fuel ${qty} litres`, amount: 0 }))
+    return trackBudgetItems([{ category: 'Transport', items: [fuel] }], expenses, '2027-03-31')[0].pace
+  }
+  const before = [['2026-03-03', 58], ['2026-03-14', 7]]
+  assert.equal(pace(...before, ['2026-12-27', 44.5]), null)
+  // Three refills after the gap are enough, and only they count.
+  assert.deepEqual(pace(...before, ['2026-12-27', 70], ['2027-01-16', 70], ['2027-02-05', 70]), { days: 20, faster: true })
+  // Going twice as slow as planned is a pace, not a gap.
+  assert.deepEqual(pace(['2026-11-01', 70], ['2026-12-31', 70], ['2027-03-01', 70]), { days: 60, faster: false })
+})
