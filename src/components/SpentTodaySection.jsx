@@ -37,10 +37,12 @@ function LimitBar({ spent, limit, label }) {
  * Any other month has no today or week, so it shows that month's spending instead.
  *
  * @param {object} p
+ * @param {number} p.income  money logged for the month; expected income isn't money to spend
+ * @param {number} [p.expectedIncome]  what's expected while nothing is logged yet, for the reminder
  * @param {null | {day: number, week: number}} p.soFar  spent today / this week; null for another month
  * @param {null | {day: {budget: number}, week: {budget: number}}} p.allowance  the limits; null without income
  */
-export default function SpentTodaySection({ soFar, allowance, monthLabel, monthSpent, income, remaining, loading }) {
+export default function SpentTodaySection({ soFar, allowance, monthLabel, monthSpent, income, expectedIncome = 0, remaining, loading }) {
   const hasIncome = income > 0
   const spent = soFar ? soFar.day : monthSpent
   const limit = soFar ? allowance?.day.budget : hasIncome ? income : undefined
@@ -65,9 +67,11 @@ export default function SpentTodaySection({ soFar, allowance, monthLabel, monthS
             </div>
           </>
         )}
-        {!loading && !hasIncome && (
+        {!loading && (!hasIncome || expectedIncome > 0) && (
           <p className="spent-of">
-            <Link to="/income" className="inline-link">Add your income</Link> to see what you can spend.
+            <Link to="/income" className="inline-link">Log your income</Link>{' '}
+            {soFar ? 'to see what you can spend.' : `for ${monthLabel} to see what was left.`}
+            {soFar && expectedIncome > 0 && ` The UGX ${short(expectedIncome)} you expect counts once you log it.`}
           </p>
         )}
       </Card>

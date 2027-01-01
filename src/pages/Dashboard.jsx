@@ -58,7 +58,7 @@ function monthMood({ month, used, income, remaining }) {
   const now = new Date()
   const isCurrent = now.getFullYear() === y && now.getMonth() + 1 === m
   const label = new Date(y, m - 1, 1).toLocaleString(undefined, { month: 'long' })
-  if (!income) return { emoji: '👋', text: `Add your income in Settings to see how ${label} is going.` }
+  if (!income) return { emoji: '👋', text: `Log your income to see how ${label} is going.` }
   if (remaining < 0) return { emoji: '😬', text: `You've spent more than you earned in ${label}.` }
   const usedPct = used / income
   if (!isCurrent) {
@@ -153,12 +153,14 @@ export default function Dashboard() {
   const [month, setMonth] = useState(getCurrentMonth())
   // Each line's amount for this month: a bill due in January only counts in January.
   const budget = useMemo(() => budgetForMonth(settings.budget, month), [settings.budget, month])
-  const { entries: incomeEntries } = useIncome(month)
+  const { entries: incomeEntries, loading: incomeLoading } = useIncome(month)
   const income = useMemo(() => monthIncomeView(settings, incomeEntries), [settings, incomeEntries])
   const monthlyIncome = income.basis
   const trackers = useMemo(() => enabledTrackers(settings.trackers), [settings.trackers])
   const trackerIds = useMemo(() => trackers.map((t) => t.id), [trackers])
   const { expenses, loading } = useExpenses(month)
+  // What's left needs both: without the income it would briefly say there is none.
+  const moneyLoading = loading || incomeLoading
   const { expenses: profileExpenses, loading: historyLoading } = useExpensesHistory(6, month, MINE)
   const { transactions: personalTransactions } = useInvestments(month)
   const { activeSpaceId, activeSpace } = useSpace()
@@ -273,8 +275,8 @@ export default function Dashboard() {
   const mood = monthMood({ month, used: incomeUsed, income: monthlyIncome, remaining })
   const monthLabel = new Date(`${month}-01T00:00:00`).toLocaleString(undefined, { month: 'long' })
   const allowance = useMemo(
-    () => (loading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses: spending })),
-    [loading, month, monthlyIncome, remaining, spending],
+    () => (moneyLoading ? null : spendingAllowance({ month, income: monthlyIncome, remaining, expenses: spending })),
+    [moneyLoading, month, monthlyIncome, remaining, spending],
   )
 
   const soFar = useMemo(() => spentSoFar({ month, expenses: spending }), [month, spending])
@@ -296,10 +298,10 @@ export default function Dashboard() {
   // its limit, a no-spend day. Shown until dismissed; the big ones get confetti once.
   const win = useMemo(
     () =>
-      loading
+      moneyLoading
         ? null
         : pickDashboardWin({ month, income: monthlyIncome, remaining, categories: byCategory, expenses }),
-    [loading, month, monthlyIncome, remaining, byCategory, expenses],
+    [moneyLoading, month, monthlyIncome, remaining, byCategory, expenses],
   )
   const winKey = win && user?.id ? `${user.id}:${activeSpaceId || 'mine'}:${win.key}` : null
   const [dismissedWin, setDismissedWin] = useState(null)
@@ -314,9 +316,11 @@ export default function Dashboard() {
     setDismissedWin(winKey)
   }
 
+  // Habits over months compare with your usual income, as on Profile, not with what has landed so far.
+  const usualIncome = income.total || monthlyIncome
   const spendingProfile = useMemo(
-    () => buildSpendingProfile(profileExpenses, { salary: monthlyIncome, budget }),
-    [profileExpenses, monthlyIncome, budget],
+    () => buildSpendingProfile(profileExpenses, { salary: usualIncome, budget }),
+    [profileExpenses, usualIncome, budget],
   )
 
   const spendingGame = useSpendingGamification(spendingProfile)
@@ -339,7 +343,7 @@ export default function Dashboard() {
             {greetingFor()}
             {firstName ? `, ${firstName}` : ''} <span className="wave" aria-hidden>👋</span>
           </h1>
-          {!loading && monthlyIncome > 0 && (
+          {!moneyLoading && monthlyIncome > 0 && (
             <p className="page-subtitle">
               <span aria-hidden>{mood.emoji}</span> {mood.text}
             </p>
@@ -357,14 +361,15 @@ export default function Dashboard() {
         monthLabel={monthLabel}
         monthSpent={totalSpend}
         income={monthlyIncome}
+        expectedIncome={income.hasLogged ? 0 : income.total}
         remaining={remaining}
-        loading={loading}
+        loading={moneyLoading}
       />
       <Card className="dashboard-hero">
         <div className="dashboard-hero-stats">
           <Link to="/income" className="dashboard-hero-stat">
             <span>
-              Income {income.hasLogged ? '' : '(expected)'}
+              Income
               {income.carried > 0 ? ' + carried' : ''}
             </span>
             <strong>{money(monthlyIncome)}</strong>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, PieChart, Plus } from 'lucide-react'
 import { useAppSettings } from '../context/useAppSettings'
 import { usePersonalSettings } from '../context/usePersonalSettings'
@@ -169,8 +169,10 @@ export default function Budget() {
     const logged = sumLoggedIncome(entries)
     // Plan against what you expect to earn; a shared profile (no salary) plans against what's logged.
     const income = (expected > 0 ? expected : logged) + sumCarriedOver(entries)
-    return { ...buildBudgetView({ budget, range, spentByCategory, income }), incomeIsLogged: !(expected > 0) }
-  }, [expenses, entries, monthEntries, transactions, goals, budget, range, settings, activeSpaceId])
+    // Planning can count on pay that hasn't come, but say how much of it isn't money to spend yet.
+    const notLogged = expected > 0 && view !== 'week' ? Math.max(0, Math.round(expected - sumLoggedIncome(monthEntries))) : 0
+    return { ...buildBudgetView({ budget, range, spentByCategory, income }), incomeIsLogged: !(expected > 0), notLogged }
+  }, [expenses, entries, monthEntries, transactions, goals, budget, range, view, settings, activeSpaceId])
 
   const { bills, error: billsError } = useBills()
   const billRows = useMemo(() => {
@@ -455,6 +457,12 @@ export default function Budget() {
           <span><i style={{ background: 'var(--accent)' }} /> planned of income</span>
           <span><i style={{ background: 'var(--green)' }} /> spent and saved of planned</span>
         </div>
+        {!loading && model.notLogged > 0 && (
+          <p className="budget-summary-caption">
+            UGX {fmt(model.notLogged)} of this income isn&rsquo;t logged, so it isn&rsquo;t money to spend yet.{' '}
+            <Link to="/income" className="inline-link">Log income</Link>
+          </p>
+        )}
       </Card>
 
       {activeSpace && (

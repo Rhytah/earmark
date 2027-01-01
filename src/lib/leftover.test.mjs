@@ -58,9 +58,9 @@ test('carried-over money adds to what you can spend, but not to earnings', () =>
   const view = monthIncomeView({ salary: 2000 }, entries)
   assert.equal(view.basis, 1300)
   assert.equal(view.carried, 300)
-  // Nothing logged yet this month: expected salary plus the carry-over, not just the carry-over.
+  // Nothing logged yet this month: only the carry-over, not the salary you expect.
   const early = monthIncomeView({ salary: 2000 }, [{ source: 'Carried over', amount: 300 }])
-  assert.equal(early.basis, early.total + 300)
+  assert.equal(early.basis, 300)
   assert.equal(early.hasLogged, false)
   const review = buildMonthReview({ expenses: [{ amount: 500, category: 'Food' }], prevExpenses: [], income: entries, prevIncome: [] })
   assert.equal(review.income, 1000)

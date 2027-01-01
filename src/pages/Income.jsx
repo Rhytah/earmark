@@ -328,8 +328,8 @@ export default function Income() {
         <Card style={{ marginBottom: '1rem' }}>
           <p style={{ fontSize: 13, color: 'var(--muted)', margin: 0, lineHeight: 1.5 }}>
             You&apos;re expecting UGX {fmt(incomeView.salary)} in salary
-            {incomeView.extraTotal > 0 && ` plus UGX ${fmt(incomeView.extraTotal)} from other sources`} this month. Log
-            each payment as it lands so your dashboard shows what&apos;s really left.
+            {incomeView.extraTotal > 0 && ` plus UGX ${fmt(incomeView.extraTotal)} from other sources`} this month. It
+            counts as money to spend once you log it, so add each payment as it lands.
           </p>
         </Card>
       )}
