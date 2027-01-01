@@ -4,7 +4,7 @@ import {
   addDays, deleteItem, formatQty, itemsInExpense, joinQuantity, monthlyCost, normalizeItem, periodCover, previewRefills, readQuantity,
   saveItem, splitQuantity, trackBudgetItems, trackItem, withCount, withIgnored,
 } from './budgetItems.js'
-import { coverText, planningRange, untilDate } from './budgetItemText.js'
+import { coverText, pastDate, planningRange, untilDate } from './budgetItemText.js'
 import { itemKey } from './spendingInsights.js'
 import { normalizeBudget } from './sharedBudget.js'
 import { renameBudgetReferences, upsertLine } from './budgetEdits.js'
@@ -228,4 +228,23 @@ test('plans for the period on screen, or the next one when this one is nearly ov
   assert.equal(planningRange('month', '2026-12-30', '2026-12-30').start, '2027-01-01')
   assert.equal(planningRange('month', '2027-02-01', '2026-12-10').start, '2027-02-01')
   assert.equal(planningRange('month', '2026-10-01', '2026-12-10').start, '2026-12-01')
+})
+
+test('refills from last year keep their year, and count days across New Year', () => {
+  const today = '2027-01-01'
+  const budget = [{ category: 'Transport', items: [{ id: 'f', name: 'Fuel', qty: 70, unit: 'l', lasts: 1, lasts_unit: 'month', price: 490000, counts: [{ date: today, left: 45 }] }] }]
+  const buy = (id, date, description, amount) => ({ id, date, category: 'Transport', description, amount })
+  const [row] = trackBudgetItems(budget, [
+    buy('a', '2026-03-03', 'Fuel', 205978),
+    buy('b', '2026-03-03', 'Fuel', 205978),
+    buy('c', '2026-03-14', 'fuel', 50000),
+    buy('d', '2026-12-27', '44.5 litres of fuel from Rubis Ntinda', 306605),
+  ], today)
+  assert.deepEqual(row.refills.map((r) => [pastDate(r.date, today), r.early]), [['3 Mar 2026', null], ['14 Mar 2026', 14], ['27 Dec 2026', -271]])
+  assert.equal(row.daysLeft, 19)
+  assert.equal(row.runsOut, '2027-01-20')
+  // The same dates a year apart are not the same refill.
+  const [old] = trackBudgetItems(budget, [buy('a', '2025-12-27', 'Fuel 70 litres', 0), buy('b', '2026-12-27', 'Fuel 70 litres', 0)], today)
+  assert.equal(old.refills[1].early, -335)
+  assert.equal(pastDate('2027-01-01', today), '1 Jan')
 })

@@ -12,6 +12,12 @@ export function untilDate(date, today) {
   return daysBetween(today, date) > 180 ? `${shortDate(date)} ${date.slice(0, 4)}` : shortDate(date)
 }
 
+/** A date behind, with its year when that isn't this year. */
+export function pastDate(date, today) {
+  const year = String(date).slice(0, 4)
+  return year === String(today).slice(0, 4) ? shortDate(date) : `${shortDate(date)} ${year}`
+}
+
 /** Where an item stands, in a few words. */
 export function stateLabel({ state, daysLeft, finished }) {
   if (state === 'new') return 'Not bought yet'
