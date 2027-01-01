@@ -33,7 +33,7 @@ export default function EarningsAllocationInsights({ report, monthLabel }) {
             {report.incomeSource === 'logged'
               ? `${report.incomeBySource.length} logged inflow${report.incomeBySource.length === 1 ? '' : 's'}`
               : report.incomeSource === 'expected'
-                ? 'Expected from Settings'
+                ? 'None logged yet'
                 : 'Not set'}
           </small>
         </div>

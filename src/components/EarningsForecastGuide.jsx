@@ -20,10 +20,10 @@ export default function EarningsForecastGuide({ report, monthLabel, projectMonth
       <div className="earnings-forecast-intro">
         <p>
           Income basis for {monthLabel}:{' '}
-          <strong>UGX {fmt(report.income)}</strong>
+          <strong>UGX {fmt(report.planIncome)}</strong>
           {report.incomeSource === 'logged' ? ' (logged)' : ' (expected from Settings)'}
         </p>
-        {report.remaining !== 0 && (
+        {report.income > 0 && report.remaining !== 0 && (
           <p>
             {report.remaining >= 0 ? (
               <>

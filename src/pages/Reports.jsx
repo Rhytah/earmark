@@ -97,8 +97,8 @@ export default function Reports() {
     report.focusIncomeSource === 'logged'
       ? 'Logged on Income tab'
       : report.focusIncomeSource === 'expected'
-        ? 'Expected from Settings'
-        : 'Set salary in Settings'
+        ? `None logged, UGX ${fmt(report.focusPlanIncome)} expected`
+        : 'None logged yet'
 
   return (
     <div className="page">
@@ -172,7 +172,7 @@ export default function Reports() {
             <MetricCard
               label="Remaining"
               value={report.focusRemaining}
-              sub={`${report.allocationPct}% allocated`}
+              sub={report.focusIncome > 0 ? `${report.allocationPct}% allocated` : 'Counts logged income only'}
               color={report.focusRemaining < 0 ? 'var(--red)' : 'var(--green)'}
             />
             <MetricCard
@@ -319,8 +319,8 @@ export default function Reports() {
           <Card>
             <SectionTitle>Assisted planning (50/30/20) — {monthLabel(focusMonth)}</SectionTitle>
             <p style={{ fontSize: 13, color: 'var(--muted)', margin: '0 0 1rem', lineHeight: 1.5 }}>
-              Recommendations based on this month&apos;s spending, recent category averages, and income of UGX{' '}
-              {fmt(report.focusIncome)}.
+              Recommendations based on this month&apos;s spending, recent category averages, and{' '}
+              {report.focusIncomeSource === 'expected' ? 'expected income' : 'income'} of UGX {fmt(report.focusPlanIncome)}.
             </p>
             <div
               style={{

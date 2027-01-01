@@ -1,5 +1,5 @@
 import { buildEarningsAllocationReport, ENVELOPE, bucketForType } from './earningsAllocation'
-import { incomeSummary, sumLoggedIncome } from './income'
+import { sumLoggedIncome } from './income'
 import { isSavingsCategory, movesInMonth, setAsideMoves, splitMoney, withSetAside } from './setAside'
 
 function addMonths(monthKey, plus) {
@@ -30,7 +30,6 @@ export function buildReportsData({
   projectMonths = 3,
 }) {
   const budget = settings?.budget || []
-  const expected = incomeSummary(settings)
 
   const moves = setAsideMoves({ transactions: investmentTransactions, goals, settings, start, end })
 
@@ -71,7 +70,8 @@ export function buildReportsData({
     previousSpend > 0 ? Math.round(((focusSpend - previousSpend) / previousSpend) * 100) : 0
   const trendFactor = Math.max(0.85, Math.min(1.15, 1 + recentTrendPct / 100))
   const projectedSpend = Math.round(focusSpend * trendFactor)
-  const projectedSavings = allocation.income - projectedSpend
+  // A forecast, so it can count on income that is expected but not logged yet.
+  const projectedSavings = allocation.planIncome - projectedSpend
 
   const focusByCategory = [...allocation.categoryRows, ...allocation.unmappedRows]
     .filter((row) => row.actual > 0)
@@ -158,7 +158,7 @@ export function buildReportsData({
     projectionData.push({
       month: monthLabelShort(nextMonth),
       projectedSpend,
-      projectedSavings: allocation.income - projectedSpend,
+      projectedSavings,
       baseline: focusSpend,
     })
   }
@@ -183,8 +183,6 @@ export function buildReportsData({
     ...Object.keys(monthTotalsMap),
     ...Object.keys(monthIncomeMap),
   ]).size
-  const rangeExpectedIncome = expected.total * Math.max(1, rangeMonths)
-  const rangeIncome = rangeLoggedIncome > 0 ? rangeLoggedIncome : rangeExpectedIncome
 
   return {
     focusMonth,
@@ -192,6 +190,7 @@ export function buildReportsData({
     allocation,
     focusSpend,
     focusIncome: allocation.income,
+    focusPlanIncome: allocation.planIncome,
     focusIncomeSource: allocation.incomeSource,
     focusRemaining: allocation.remaining,
     focusAllocated: allocation.totalAllocated,
@@ -214,7 +213,7 @@ export function buildReportsData({
     takenOut: focusMoves.reduce((s, m) => s + Math.max(0, -m.net), 0),
     rangeSpent: range.spent,
     rangeSetAside: range.setAside,
-    rangeIncome,
+    rangeIncome: rangeLoggedIncome,
     rangeMonths: rangeMonths || 1,
     monthsWithSpend: monthsWithSpend.length,
     avgMonthlySpend: monthsWithSpend.length

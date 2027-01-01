@@ -364,8 +364,8 @@ export default function Settings() {
         <Card style={{ marginBottom: '1rem' }}>
           <SectionTitle>App & income</SectionTitle>
           <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14, lineHeight: 1.5 }}>
-            What you expect to earn each month. When money actually lands, log it on the{' '}
-            <strong>Income</strong> page.
+            What you expect to earn each month. Your budget is planned on this. It counts as
+            money to spend once it lands and you log it on the <strong>Income</strong> page.
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
             <div style={fieldStyle}>

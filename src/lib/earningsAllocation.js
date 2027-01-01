@@ -35,7 +35,9 @@ export function buildEarningsAllocationReport({
 
   const loggedIncome = sumLoggedIncome(monthIncomeRows)
   const expected = incomeSummary(settings)
-  const income = loggedIncome > 0 ? loggedIncome : expected.total
+  // Only logged income is money to spend. Targets and forecasts can still plan on what's expected.
+  const income = loggedIncome
+  const planIncome = loggedIncome > 0 ? loggedIncome : expected.total
   const incomeSource = loggedIncome > 0 ? 'logged' : expected.total > 0 ? 'expected' : 'none'
 
   const logged = {}
@@ -68,20 +70,20 @@ export function buildEarningsAllocationReport({
   const allocationPct = income > 0 ? Math.round((totalAllocated / income) * 100) : 0
 
   const envelopeTargets = {
-    needs: Math.round(income * ENVELOPE.needs),
-    wants: Math.round(income * ENVELOPE.wants),
-    savings: Math.round(income * ENVELOPE.savings),
+    needs: Math.round(planIncome * ENVELOPE.needs),
+    wants: Math.round(planIncome * ENVELOPE.wants),
+    savings: Math.round(planIncome * ENVELOPE.savings),
   }
 
   const buckets = (['needs', 'wants', 'savings']).map((key) => {
     const actual = spendingByType[key]
     const target = envelopeTargets[key]
     const diff = actual - target
-    const actualPct = income > 0 ? Math.round((actual / income) * 100) : 0
+    const actualPct = planIncome > 0 ? Math.round((actual / planIncome) * 100) : 0
     const targetPct = Math.round(ENVELOPE[key] * 100)
     let status = 'on'
-    if (diff > Math.max(15000, income * 0.03)) status = 'over'
-    else if (diff < -Math.max(15000, income * 0.03)) status = 'under'
+    if (diff > Math.max(15000, planIncome * 0.03)) status = 'over'
+    else if (diff < -Math.max(15000, planIncome * 0.03)) status = 'under'
     return {
       key,
       label: bucketLabel(key),
@@ -99,7 +101,7 @@ export function buildEarningsAllocationReport({
       const actual = byCategory[line.category] || 0
       const budgetAmount = Number(line.amount) || 0
       const variance = budgetAmount - actual
-      const pctOfIncome = income > 0 ? Math.round((actual / income) * 100) : 0
+      const pctOfIncome = planIncome > 0 ? Math.round((actual / planIncome) * 100) : 0
       const pctOfSpend = totalSpent > 0 ? Math.round((actual / totalSpent) * 100) : 0
       let status = 'none'
       if (actual > 0 || budgetAmount > 0) {
@@ -134,7 +136,7 @@ export function buildEarningsAllocationReport({
       budgetAmount: 0,
       actual,
       variance: -actual,
-      pctOfIncome: income > 0 ? Math.round((actual / income) * 100) : 0,
+      pctOfIncome: planIncome > 0 ? Math.round((actual / planIncome) * 100) : 0,
       pctOfSpend: totalSpent > 0 ? Math.round((actual / totalSpent) * 100) : 0,
       status: 'unmapped',
     }))
@@ -168,6 +170,7 @@ export function buildEarningsAllocationReport({
   return {
     focusMonth,
     income,
+    planIncome,
     incomeSource,
     loggedIncome,
     expectedIncome: expected.total,
@@ -258,7 +261,7 @@ function buildInsights(ctx) {
     }
   } else if (ctx.expectedTotal > 0) {
     lines.push(
-      `No income logged for ${monthName} — using expected UGX ${fmtNum(ctx.expectedTotal)} from Settings. Log inflows on the Income tab.`,
+      `No income logged for ${monthName}, so nothing counts as money to spend yet. Targets use the UGX ${fmtNum(ctx.expectedTotal)} you expect.`,
     )
   } else {
     lines.push(`Set salary or log income to compare earnings vs spending for ${monthName}.`)
@@ -269,7 +272,9 @@ function buildInsights(ctx) {
     return lines
   }
 
-  if (ctx.remaining >= 0) {
+  if (!(ctx.income > 0)) {
+    lines.push(`UGX ${fmtNum(ctx.totalAllocated)} spent and saved with no income logged to cover it.`)
+  } else if (ctx.remaining >= 0) {
     lines.push(
       `UGX ${fmtNum(ctx.remaining)} unallocated (${100 - ctx.allocationPct}% of income) after spending and savings.`,
     )

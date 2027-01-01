@@ -64,8 +64,9 @@ export function monthIncomeView(settings, loggedEntries) {
     ...expected,
     logged,
     carried,
-    // What you have to spend: earnings (logged, else expected) plus last month's carried leftover.
-    basis: (logged > 0 ? logged : expected.total) + carried,
+    // What you have to spend: earnings once they're logged, plus last month's carried leftover.
+    // Expected income (`total`) is only for planning; it is never money to spend.
+    basis: logged + carried,
     hasLogged: logged > 0,
   }
 }
