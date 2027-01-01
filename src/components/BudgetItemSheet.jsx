@@ -7,7 +7,7 @@ import {
   LASTS_UNITS, UNITS, describePlan, formatQty, lastsDays, monthlyCost, normalizeItem, plural, trackBudgetItems, withCount,
   withIgnored,
 } from '../lib/budgetItems'
-import { coverText, refillLink, shortDate, stateLabel, untilDate } from '../lib/budgetItemText'
+import { coverText, pastDate, refillLink, stateLabel, untilDate } from '../lib/budgetItemText'
 import ItemBar from './ItemBar'
 
 const grouped = (text) => {
@@ -157,7 +157,7 @@ function ItemForm({ row, lines, budget, expenses, planning, today, busy, error, 
       {ready && (
         <p className="budget-sheet-sum">
           {found?.last
-            ? `Found ${plural(found.refills.length, 'refill')} in your ${category} expenses, the last on ${shortDate(found.last.date)}. `
+            ? `Found ${plural(found.refills.length, 'refill')} in your ${category} expenses, the last on ${pastDate(found.last.date, today)}. `
             : `Expenses in ${category} that mention “${name.trim()}” will refill it. `}
           {draft.price > 0 && `About UGX ${fmt(monthlyCost(normalizeItem(draft)))} a month.`}
         </p>
@@ -226,7 +226,7 @@ function ItemDetail({ row, planning, today, busy, error, onChange, onEdit }) {
       {ask && (
         <div className="item-ask">
           <p>
-            You refilled on {shortDate(last.date)}, {plural(last.early, 'day')} before planned. Was there any left?
+            You refilled on {pastDate(last.date, today)}, {plural(last.early, 'day')} before planned. Was there any left?
           </p>
           <div>
             <button type="button" disabled={busy} onClick={() => count(last.date, last.leftover, 0)}>
@@ -291,7 +291,7 @@ function ItemDetail({ row, planning, today, busy, error, onChange, onEdit }) {
             {refills.slice(-8).reverse().map((r) => (
               <li key={r.date}>
                 <div className="item-history-top">
-                  <strong>{shortDate(r.date)}</strong>
+                  <strong>{pastDate(r.date, today)}</strong>
                   <span className={r.timing === 'early' ? 'is-warn' : ''}>{refillNote(r, item.unit)}</span>
                 </div>
                 {r.purchases.map((p) => (
